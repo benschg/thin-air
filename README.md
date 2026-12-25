@@ -4,6 +4,10 @@ A wingsuit game in the browser, on a screen or in a VR headset: jump off the Chu
 
 ## Play
 
+**In the browser: <https://thin-air-phi.vercel.app>** (a current Chrome or Edge; also in the browser of a VR headset)
+
+Or on your own computer:
+
 ```
 npm start
 ```
@@ -101,7 +105,7 @@ Plain JavaScript modules and shaders. No libraries, no build step.
 | `src/pose.js`, `src/puffs.js`, `src/sound.js` | Pilot poses, smoke, synthesized sound |
 | `src/math.js`, `src/noise.js` | Small helpers |
 
-**Fine ground.** On a computer with a good graphics card the Churfirsten come with one height per metre and a photo at 0.75 m, 30 MB more to load. Phones and a headset on its own use the lighter files (3 m and 1.5 m). The net of triangles gets denser or coarser with the time the graphics card needs. `?fine=0` in the address switches the fine ground off.
+**Fine ground.** On a computer with a good graphics card the four Swiss places come with one height per metre and a photo at 0.75 m, 30 MB more to load each. Phones and a headset on its own use the lighter files (3 m and 1.5 m). The net of triangles gets denser or coarser with the time the graphics card needs. `?fine=0` in the address switches the fine ground off.
 
 **Near and far.** The ground is a grid that gets finer towards you, and it gains layers of texture and relief up close. Trees come in three steps and turn into flat pictures in the distance.
 
@@ -119,6 +123,7 @@ Needs Python with `numpy` and `opencv-python`, and an empty work folder for the 
 
 ```
 python build/real.py eiger work          # Swiss places: fetch and prepare
+python build/fine.py eiger work          # the fine ground, after real.py (about 1 GB of downloads)
 python build/world.py everest work       # Everest and Mauna Kea
 node build/line.mjs eiger work list      # cliffs to jump from
 node build/line.mjs eiger work 5         # look for a flyable line from cliff 5

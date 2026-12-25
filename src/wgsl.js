@@ -88,7 +88,7 @@ fn nor(p:vec2f,l:f32)->vec4f{let w=rim(p);var o=vec4f(0.);if(w>0.){o+=w*textureS
 // is the sun there? first the mountains, then what stands close by
 fn shLand(p:vec3f)->f32{let s=lay(p.xz).y;return smoothstep(-2.5,4.5,p.y-s);}
 fn shMap(rel:vec3f,n:vec3f,px:vec2f)->f32{let r=rel+n*.08;let a=(F.la*vec4f(r,1.)).xyz;let e=max(abs(a.x),abs(a.y));var s=1.;let j=ign(px)*6.2832;
- if(e<.96){s=0.;for(var i=0;i<8;i++){let q=j+f32(i)*2.4;let o=vec2f(cos(q),sin(q))*sqrt((f32(i)+.5)/8.)*1.9/2048.;s+=textureSampleCompareLevel(tSh,sC,a.xy*vec2f(.5,-.5)+.5+o,0,a.z-.0006);}s/=8.;return s;}
+ if(e<.96&&a.z<1.){s=0.;for(var i=0;i<8;i++){let q=j+f32(i)*2.4;let o=vec2f(cos(q),sin(q))*sqrt((f32(i)+.5)/8.)*1.9/2048.;s+=textureSampleCompareLevel(tSh,sC,a.xy*vec2f(.5,-.5)+.5+o,0,a.z-.0006);}s/=8.;return s;}
  let b=(F.lb*vec4f(rel+n*.5,1.)).xyz;let f=max(abs(b.x),abs(b.y));if(f<.98&&b.z<1.){s=0.;for(var i=0;i<6;i++){let q=j+f32(i)*2.4;let o=vec2f(cos(q),sin(q))*sqrt((f32(i)+.5)/6.)*1.6/2048.;s+=textureSampleCompareLevel(tSh,sC,b.xy*vec2f(.5,-.5)+.5+o,1,b.z-.0012);}s=mix(s/6.,1.,smoothstep(.8,.98,f));}return s;}
 // the photo of a real place, near one over far one (layer 0). the near one lies in the same stack, or by itself where it is finer. dx dy: how wide a dot of the picture is there
 fn photoG(p:vec2f,dx:vec2f,dy:vec2f)->vec3f{let w=rim(p);var o=vec3f(0.);if(w>0.){o+=w*textureSampleGrad(tP,sW,(p/1.5+1.)/4096.,1,dx/6144.,dy/6144.).rgb;}if(w<1.){o+=(1.-w)*textureSampleGrad(tP,sW,((p-FOFF)/FCELL+.5)/2048.,0,dx/40960.,dy/40960.).rgb;}return o;}
@@ -108,10 +108,11 @@ fn ggx(n:vec3f,v:vec3f,l:vec3f,r:f32,f0:f32)->f32{let h=normalize(v+l);let a=r*r
 export const LAND=SCENE+/* wgsl */`
 struct V{@builtin(position) p:vec4f,@location(0) rel:vec3f,@location(1) cp:vec4f,@location(2) pp:vec4f};
 // q: corner inside the patch 0..1, i: where the patch lies, how large it is, and its step of detail
-@vertex fn vs(@location(0) q:vec2f,@location(1) i:vec4f)->V{let QN=F.net.y;let sp=i.z/QN;let g=i.xy+q*i.z;let r=F.net.x*exp2(i.w);let h0=land(g,sp).x;let d=length(vec3f(g.x,h0,g.y)-F.cam.xyz);let m=smoothstep(0.,1.,(d/r-.68)/.27);
+@vertex fn vs(@location(0) q_:vec2f,@location(1) i:vec4f)->V{let hem=step(5.,q_.x);let q=q_-10.*hem;let QN=F.net.y;let sp=i.z/QN;let g=i.xy+q*i.z;let r=F.net.x*exp2(i.w);let h0=land(g,sp).x;let d=length(vec3f(g.x,h0,g.y)-F.cam.xyz);let m=smoothstep(0.,1.,(d/r-.68)/.27);
  let c=q*QN;let odd=fract(c*.5)*2.;let g1=g-odd*sp;var p=vec3f(g.x,h0,g.y);if(m>0.){let gm=g-odd*sp*m;p=vec3f(gm.x,mix(land(gm,sp).x,land(gm,sp*2.).x,m),gm.y);}
  let k=1.-smoothstep(260.,520.,length(p-F.cam.xyz));if(k>0.){let n2=nor(p.xz,0.);let ny=sqrt(max(.02,1.-n2.x*n2.x-n2.y*n2.y));let n=vec3f(n2.x,ny,n2.y);p+=n*bump4(p,ny).x*k;if(d<74.){p+=n*micro(p,ny).x*(1.-smoothstep(44.,72.,d));}}
- var o:V;o.rel=p-F.cam.xyz;o.p=F.vp*vec4f(o.rel,1.);o.cp=F.vpN*vec4f(o.rel,1.);o.pp=F.vpP*vec4f(o.rel+F.dcam.xyz,1.);return o;}
+ // the hem of a square hangs into the ground behind its edge and closes the gap to a neighbour of another size
+ var o:V;o.rel=p-F.cam.xyz;var at=o.rel;if(hem>0.){let s=nor(p.xz,max(0.,log2(sp/CELL))).xy;at-=vec3f(s.x,sqrt(max(.02,1.-dot(s,s))),s.y)*(sp*1.8+.3);let a=land(g,sp*2.).x;at.y-=1.5*(abs(h0-a)+abs(a-land(g,sp*4.).x));}o.p=F.vp*vec4f(at,1.);o.cp=F.vpN*vec4f(at,1.);o.pp=F.vpP*vec4f(at+F.dcam.xyz,1.);return o;}
 struct Tx{c:vec3f,n:vec2f};
 fn tx(l:i32,uv:vec2f,dx:vec2f,dy:vec2f)->Tx{let c=textureSampleGrad(tD,sW,uv,l,dx,dy).rgb;let n=textureSampleGrad(tDn,sW,uv,l,dx,dy).rg*2.-1.;return Tx(c,n);}
 // one kind of ground, laid flat, in two sizes so that it never repeats to the eye
