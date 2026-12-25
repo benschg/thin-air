@@ -1,0 +1,8 @@
+node_modules/
+.cert/
+.vercel/
+*.log
+.DS_Store
+__pycache__/
+# somebody else's work, for reading only
+reference/

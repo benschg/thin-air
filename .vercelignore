@@ -1,0 +1,8 @@
+reference
+.cert
+build
+serve.mjs
+node_modules
+*.log
+.gitattributes
+__pycache__

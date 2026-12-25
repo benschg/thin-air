@@ -1,0 +1,3 @@
+// Makes the land ready beside the picture, so that the headset does not freeze meanwhile.
+import {Land} from './land.js';import {Run} from './game.js';import {Wind} from './wind.js';
+onmessage=e=>{try{const L=new Land(...e.data),r=Object.create(Run.prototype);L.wind=new Wind(L);L.ref=r.fly(L,L.wind);L.par=r.par;const o={...L},T=new Set;for(const v of Object.values(o))if(ArrayBuffer.isView(v))T.add(v.buffer);for(const s of[o.treeSet,o.stoneSet,...o.mm])for(const v of Object.values(s))if(ArrayBuffer.isView(v))T.add(v.buffer);for(const v of Object.values(L.wind))if(ArrayBuffer.isView(v))T.add(v.buffer);postMessage(o,[...T])}catch(x){postMessage({bad:String(x.stack||x)})}};
