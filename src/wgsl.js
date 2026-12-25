@@ -1,5 +1,5 @@
 // All shaders. Positions are kept relative to the camera (rel = p - cam), so nothing trembles far from the origin.
-import {NOISE_WGSL} from './noise.js';import {FINE,CELL,FAR,FCELL,FOFF,SIZE} from './courses.js';
+import {SUIT_WGSL} from './suit.js';import {NOISE_WGSL} from './noise.js';import {FINE,CELL,FAR,FCELL,FOFF,SIZE} from './courses.js';
 // how fine the near map of a place is, and how much of its roughness is left to chance. gpu.js puts other numbers here where a place has a point every metre
 export const nearMap=(N,cell,rough)=>`const FINE=${N}.;const CELL=${cell}.;const ROUGH=${rough};`,NEAR_MAP=nearMap(FINE,CELL,'1.');
 export const FRAME=/* wgsl */`
@@ -257,49 +257,9 @@ struct Shot{m:mat4x4f,n:mat4x4f};@group(1) @binding(0) var<uniform> shot:Shot;
 `;
 // ---------- the pilots and their canopies
 export const PILOT=SCENE+/* wgsl */`
-struct Who{b:array<mat4x4f,11>,o:array<mat4x4f,11>,a:vec4f,c:vec4f,u:vec4f,f:vec4f};   // bones now and a picture ago. a: flutter, air in the suit, colours, seconds. c: how far the canopy is open, u f: its up and forward
+struct Who{b:array<mat4x4f,11>,o:array<mat4x4f,11>,a:vec4f,c:vec4f,u:vec4f,f:vec4f,d:array<vec4f,10>};   // bones now and a picture ago. a: flutter, air in the suit, colours, seconds. c: how far the canopy is open, u f: its up and forward. d: the suit (suit.js)
 @group(1) @binding(0) var<storage,read> W:array<Who,2>;
-struct I{@location(0) p:vec3f,@location(1) n:vec4f,@location(2) w:vec4f,@location(3) b:vec4u,@location(4) f:vec4f,@builtin(instance_index) i:u32};
-struct V{@builtin(position) p:vec4f,@location(0) rel:vec3f,@location(1) n:vec3f,@location(2) r:vec3f,@location(3) cp:vec4f,@location(4) pp:vec4f,@location(5) f:vec2f,@location(6) @interpolate(flat) k:vec2u,@location(7) X:vec3f,@location(8) Z:vec3f};
-// the skin of the wings shivers, most of all along the trailing edge
-fn flap(p:vec3f,f:f32,a:vec4f,t:f32)->f32{let e=smoothstep(.0,.9,p.z+abs(p.x)*.5+.2);return f*a.x*(sin(p.z*21.-t*58.+p.x*9.)*.0045+sin(p.x*33.+p.z*11.-t*83.)*.0032*(.4+e)+sin(p.z*7.-t*31.+p.x*5.)*.006*e)-f*(1.-a.y)*(.022+.018*sin(p.x*40.+p.z*13.-t*40.));}
-fn bones(i:I)->mat4x4f{let w=&W[i.i];return (*w).b[i.b.x]*i.w.x+(*w).b[i.b.y]*i.w.y+(*w).b[i.b.z]*i.w.z+(*w).b[i.b.w]*i.w.w;}
-fn bonesO(i:I)->mat4x4f{let w=&W[i.i];return (*w).o[i.b.x]*i.w.x+(*w).o[i.b.y]*i.w.y+(*w).o[i.b.z]*i.w.z+(*w).o[i.b.w]*i.w.w;}
-@vertex fn vs(i:I)->V{let w=W[i.i].a;let n=normalize(i.n.xyz);let p=i.p+n*flap(i.p,i.f.x,w,w.w);let po=i.p+n*flap(i.p,i.f.x,w,w.w-F.dcam.w);let m=bones(i);var o:V;o.rel=(m*vec4f(p,1.)).xyz;o.p=F.vp*vec4f(o.rel,1.);o.cp=F.vpN*vec4f(o.rel,1.);o.pp=F.vpP*vec4f((bonesO(i)*vec4f(po,1.)).xyz,1.);o.n=(m*vec4f(n,0.)).xyz;o.X=(m*vec4f(1.,0.,0.,0.)).xyz;o.Z=(m*vec4f(0.,0.,1.,0.)).xyz;o.r=i.p;o.f=vec2f(i.f.x,w.x);o.k=vec2u(u32(round(i.n.w*127.)),i.i);return o;}
-override LI:u32=0;
-fn lightOf()->mat4x4f{if(LI==0u){return F.la;}if(LI==1u){return F.lb;}return F.lp;}
-@vertex fn vsS(i:I)->@builtin(position) vec4f{let w=W[i.i].a;return lightOf()*vec4f((bones(i)*vec4f(i.p+i.n.xyz*flap(i.p,i.f.x,w,w.w),1.)).xyz,1.);}
-fn self_(rel:vec3f,n:vec3f,px:vec2f)->f32{let a=(F.lp*vec4f(rel+n*.012,1.)).xyz;if(max(abs(a.x),abs(a.y))>.99){return 1.;}var s=0.;let j=ign(px)*6.2832;for(var i=0;i<12;i++){let q=j+f32(i)*2.4;let o=vec2f(cos(q),sin(q))*sqrt((f32(i)+.5)/12.)*3.2/2048.;s+=textureSampleCompareLevel(tSh,sC,a.xy*vec2f(.5,-.5)+.5+o,2,a.z-.0022);}return s/12.;}
-// the sunset, in stripes over the wings
-fn dye(r:vec3f,who:u32)->vec3f{let x=abs(r.x)+max(r.z,0.)*.30-.02*sin(r.z*3.);let leg=smoothstep(.52,.60,r.z);var a=array<vec3f,5>(vec3f(.030,.032,.040),vec3f(.40,.040,.022),vec3f(.74,.145,.022),vec3f(.86,.40,.055),vec3f(.80,.74,.62));if(who==1u){a=array<vec3f,5>(vec3f(.60,.60,.57),vec3f(.030,.075,.13),vec3f(.022,.17,.24),vec3f(.07,.37,.40),vec3f(.030,.032,.040));}
- var c=a[0];c=mix(c,a[1],smoothstep(.232,.236,x));c=mix(c,a[2],smoothstep(.372,.376,x));c=mix(c,a[3],smoothstep(.505,.509,x));c=mix(c,a[4],smoothstep(.625,.629,x));
- // underneath and along the front edge it is dark
- return c;}
-@fragment fn fs(i:V)->Out{let p=i.rel+F.cam.xyz;let v=normalize(-i.rel);var n=normalize(i.n);let n0=n;let r=i.r;let k=i.k.x;let X=normalize(i.X);let Z=normalize(i.Z);var alb=vec3f(.03);var ro=.7;var f0=.04;var coat=0.;var thin=0.;var sheen=0.;
- if(k==0u){alb=dye(r,i.k.y);let z=i.f.x;ro=.62;sheen=.35;
-  // creases: long ones that run from the arms and legs across the cloth, small ones between them, and the weave
-  let e=vec3f(r.x*5.+r.z*1.5,r.y*4.,r.z*2.2);let a=vnd(e*2.1);let b=vnd(vec3f(r.x*22.+r.z*9.,r.y*16.,r.z*7.-r.x*4.));let c=vnd(vec3f(r.x*55.,r.y*55.,r.z*48.));let g=a.yzw*vec3f(5.,4.,2.2)*.018+b.yzw*vec3f(22.,16.,7.)*.0048*(1.+i.f.y*.6)+c.yzw*50.*.00045;n=normalize(n-(X*g.x+Z*g.z)*(1.-.4*z));
-  // seams between the ribs, and piping at the edge of the colours
-  let sx=abs(r.x)+.02*sin(r.z*3.);let rib=abs(fract(sx*9.+.5)-.5)/9.;let sm=smoothstep(.0045,.0015,rib)*step(.22,abs(r.x))*step(r.z,.75);alb*=1.-.45*sm;let q=fract(r.xz*170.);let gd=max(smoothstep(.90,1.,q.x),smoothstep(.90,1.,q.y));alb*=1.-.10*gd*smoothstep(4.,1.6,length(i.rel));
-  // a zip down each leg and along the arms
-  let zp=abs(abs(r.x)-(.085+.10*smoothstep(.1,.9,r.z)));alb=mix(alb,vec3f(.02),smoothstep(.006,.003,zp)*step(-.02,r.z)*step(0.,n0.y+.4)*step(.02,r.y));thin=z*.9+.1;}
- else if(k==1u){alb=select(vec3f(.020,.021,.025),vec3f(.035,.05,.07),i.k.y==1u);ro=.75;let c=vnd(r*vec3f(260.,260.,260.));n=normalize(n+(c.yzw-.0)*.05);let st=smoothstep(.010,.007,abs(abs(r.x)-.062))*step(.17,r.y);alb=mix(alb,select(vec3f(.62,.115,.02),vec3f(.05,.32,.36),i.k.y==1u),st*.9);let lb=step(abs(r.x),.042)*step(abs(r.z+.155),.017)*step(.17,r.y);alb=mix(alb,vec3f(.75,.70,.60),lb);sheen=.2;}
- else if(k==2u){alb=vec3f(.035);ro=.8;let q=fract(r.z*90.);alb*=.8+.4*step(.5,q);}
- else if(k==3u){alb=select(vec3f(.78,.75,.69),vec3f(.040,.055,.075),i.k.y==1u);let s1=abs(r.x);let bnd=smoothstep(.040,.038,s1)*step(.05,r.y);alb=mix(alb,select(vec3f(.72,.14,.025),vec3f(.08,.40,.42),i.k.y==1u),bnd);alb=mix(alb,vec3f(.025),smoothstep(.0035,.002,abs(s1-.046))*step(.05,r.y));let vt=step(abs(s1-.066),.008)*step(abs(r.z+.70),.022)*step(.12,r.y);alb=mix(alb,vec3f(.012),vt);ro=.35;coat=1.;}
- else if(k==4u){alb=vec3f(.012,.010,.012);ro=.08;f0=.10;coat=1.;}
- else if(k==5u){alb=vec3f(.02);ro=.4;coat=.4;}
- else if(k==6u){alb=vec3f(.022);ro=.7;sheen=.1;}
- else if(k==7u){alb=mix(vec3f(.035,.036,.040),vec3f(.40,.38,.34),smoothstep(-.022,-.030,r.y));ro=.6;}
- else{alb=vec3f(.72,.40,.03);ro=.5;}
- let Es=sunC(p.y);let sl=shLand(p);let ss=self_(i.rel,n0,i.p.xy);let sh=sl*ss*shMapFar(i.rel,i.k.y,i.p.xy);let nl=dot(n,F.sun.xyz);var L=alb*(Es*sh*max(nl,0.)/PI+ambient(n)*(.55+.45*ss*.5+.25));
- // low sun shines through the cloth
- if(thin>0.){let bk=max(-dot(n0,F.sun.xyz),0.);L+=pow(alb,vec3f(.80))*Es*sl*thin*bk*.115*(1.+2.*pow(sat(dot(-v,F.sun.xyz)),4.));}
- L+=Es*sh*ggx(n,v,F.sun.xyz,ro,f0);let fr=pow(1.-sat(dot(n,v)),4.);L+=sheen*fr*(ambient(n)*.35+Es*sh*.02)*(alb+.1);
- if(coat>0.){let q=reflect(-v,n0);let e=skyL(normalize(vec3f(q.x,abs(q.y)*.9+.03,q.z)));let gd=smoothstep(.10,-.15,q.y);let f=coat*(select(.04,.32,k==4u)+.96*pow(1.-sat(dot(n0,v)),5.));let env=mix(e,ambient(vec3f(0.,-1.,0.))*.6,gd);L=mix(L,env*select(vec3f(1.),vec3f(1.,.62,.30),k==4u),f);L+=Es*sh*coat*ggx(n0,v,F.sun.xyz,.10,.04);}
- return Out(vec4f(L,1.),vel(i.cp,i.pp));}
-// for the other pilot, who is not in the fine map
-fn shMapFar(rel:vec3f,who:u32,px:vec2f)->f32{return 1.;}
-// ---------- canopy: nine cells that swell, and the lines down to the shoulders
+`+SUIT_WGSL+/* wgsl */`// ---------- canopy: nine cells that swell, and the lines down to the shoulders
 struct C{@builtin(position) p:vec4f,@location(0) rel:vec3f,@location(1) n:vec3f,@location(2) r:vec3f,@location(3) cp:vec4f,@location(4) pp:vec4f,@location(5) @interpolate(flat) k:vec2u};
 struct IC{@location(0) p:vec3f,@location(1) n:vec3f,@location(2) k:f32,@builtin(instance_index) i:u32};
 // open: 0 packed .. 1 full. the cells fill from the middle
@@ -308,7 +268,7 @@ fn blow(q:vec3f,k:f32,o:f32,t:f32)->vec3f{var p=q;let e=smoothstep(0.,1.,o);let 
  // it hangs over the pilot: the frame is its own
  let U=w.u.xyz;let f=w.f.xyz;let R=cross(f,U);let rel=root+R*q.x+U*q.y-f*q.z;o.rel=rel;o.p=F.vp*vec4f(rel,1.);o.cp=F.vpN*vec4f(rel,1.);o.pp=F.vpP*vec4f(r0+R*q.x+U*q.y-f*q.z,1.);o.n=R*i.n.x+U*i.n.y-f*i.n.z;o.r=i.p;o.k=vec2u(u32(i.k),i.i);return o;}
 @fragment fn fsC(i:C,@builtin(front_facing) ff:bool)->Out{let p=i.rel+F.cam.xyz;let v=normalize(-i.rel);var n=normalize(i.n);if(dot(n,v)<0.){n=-n;}let Es=sunC(p.y);let sl=shLand(p);if(i.k.x==0u){return Out(vec4f(vec3f(.25)*(Es*sl*.12+ambient(vec3f(0.,1.,0.))),1.),vel(i.cp,i.pp));}
- let c=floor((i.r.x/7.8+.5)*9.);let a=abs(c-4.);var alb=vec3f(.80,.74,.62);if(a==1.){alb=vec3f(.86,.40,.055);}else if(a==2.){alb=vec3f(.74,.145,.022);}else if(a==3.){alb=vec3f(.40,.040,.022);}else if(a>3.){alb=vec3f(.05,.05,.06);}if(i.k.y==1u){alb=alb.bgr*vec3f(.7,.9,.9);}
+ let c=floor((i.r.x/7.8+.5)*9.);let a=abs(c-4.);let w=i.k.y;var alb=W[w].d[3].rgb;if(a==1.){alb=W[w].d[1].rgb;}else if(a==2.){alb=W[w].d[2].rgb;}else if(a==3.){alb=W[w].d[1].rgb*.72;}else if(a>3.){alb=W[w].d[0].rgb*1.6;}
  let g=vnd(i.r*vec3f(3.,1.,2.));n=normalize(n+g.yzw*.12);let nl=dot(n,F.sun.xyz);var L=alb*(Es*sl*max(nl,0.)/PI+ambient(n)*.8);L+=pow(alb,vec3f(.8))*Es*sl*max(-nl,0.)*.16;return Out(vec4f(L,1.),vel(i.cp,i.pp));}
 `;
 // ---------- smoke, dust, snow in the air

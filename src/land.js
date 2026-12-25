@@ -11,9 +11,11 @@ export class Land{
   // near: a point every 3 m, or every metre: how many there are tells. what the survey saw need not be left to chance: rough
   constructor(c,near,far,cover,things,path){const N=Math.round(Math.sqrt(near.length/2)),[low,q]=path.near||[0,12];Object.assign(this,{c,cover,N,cell:SIZE/N,rough:N>FINE?.3:1});this.H=unpack(near,N,q,low);this.F=unpack(far,FAR,4);
     const a=c.sun.az/57.29578,e=c.sun.el/57.29578;this.sun=[Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e)];
-    const P=[];for(let i=0;i<path.line.length;i+=4)P.push(path.line.slice(i,i+4));this.path=new Path(P,path.ds);this.info=path;this.finish=path.finish;this.houses=path.houses||[];this.domes=path.domes||[];
-    this.arches=c.arches.map((k,i)=>{const n=P.findIndex(p=>p[3]>=k),s=n*DS,p=this.path.at(s),f=this.path.dir(s);return{s,p:[p[0],p[1]-3,p[2]],yaw:Math.atan2(f[0],-f[2]),seed:c.seed+i*3.7}});
+    this.houses=path.houses||[];this.domes=path.domes||[];this.take(path);
     this.Sf=this.shade(this.F,FAR,FCELL,null);this.S=this.shade(this.H,N,this.cell,(x,z)=>lin(this.Sf,FAR,(x-FOFF)/FCELL,(z-FOFF)/FCELL));this.bounds();this.place(things)}
+  // the line that is flown. a place can have several, and changing it changes nothing else. the rock arches stand on the first one
+  take(path){const line=q=>{const P=[];for(let i=0;i<q.length;i+=4)P.push(q.slice(i,i+4));return new Path(P,path.ds)},c=this.c,A=line(path.first||path.line);this.path=path.first?line(path.line):A;this.info=path;this.finish=path.finish;this.ref=null;
+    this.arches=c.arches.map((k,i)=>{const s=A.P.findIndex(p=>p[3]>=k)*DS,p=A.at(s),f=A.dir(s);let at=s;if(A!==this.path){let d=60;at=1e9;this.path.P.forEach((q,j)=>{const e=Math.hypot(q[0]-p[0],q[1]-p[1],q[2]-p[2]);if(e<d){d=e;at=j*DS}})}return{s:at,p:[p[0],p[1]-3,p[2]],yaw:Math.atan2(f[0],-f[2]),seed:c.seed+i*3.7}})}
   // the lower edge of the sunlight over every point: whatever stands higher than this is in the sun
   // it is worked out line after line towards the sun. the lines have to lie one behind the other in memory, or it takes ten times as long
   shade(H,N,cell,out){const[sx,sy,sz]=this.sun,h=Math.hypot(sx,sz),dx=sx/h,dz=sz/h,X=Math.abs(dx)>Math.abs(dz),k=X?dz/Math.abs(dx):dx/Math.abs(dz),dir=(X?dx:dz)>0?1:-1,len=cell/Math.max(Math.abs(dx),Math.abs(dz)),fall=len*sy/h,A=X?flip(H,N):H,S=new Float32Array(N*N);

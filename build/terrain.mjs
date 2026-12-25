@@ -1,7 +1,7 @@
 // Makes the mountains. For each course: fly the line, raise a landscape round it, let rain wash over it, keep the corridor open, plant trees.
 // node build/terrain.mjs [name]   writes assets/<name>/{near,far,cover,things}.bin and path.json
-import fs from 'node:fs';import {store} from './store.mjs';
-import {COURSES,FINE,CELL,SIZE,FAR,FCELL,FSIZE,FOFF,DS} from '../src/courses.js';
+import fs from 'node:fs';import {store} from './store.mjs';import {fly as lay,ledge,trial,inWay,file} from './fly.mjs';
+import {COURSES,FINE,CELL,SIZE,FAR,FCELL,FSIZE,FOFF,DS,linesOf} from '../src/courses.js';
 import {Flyer,Path,pilot} from '../src/flight.js';
 import {clamp,mix,sst,rng} from '../src/math.js';
 import {bump} from '../src/noise.js';
@@ -96,10 +96,13 @@ for(const c of COURSES){if(c.real||ONLY&&c.name!==ONLY)continue;console.time(c.n
     if(r1>.9965&&n[1]>.62&&n[1]<.95&&h<c.top){const s=.7+2.6*r2**4*1.6;if(!(d<14))rock.push([X,h,Z_,s,r3,2+Math.floor(r3*2.999)])}}
   // boulders lie thicker along the line, where they can be seen
   for(let k=0;k<2600;k++){const i=60+Math.floor(R()*(fin/DS-60)),a=(R()-.5)*150,p=L[i],f=path.dir(i*DS),X=p[0]-f[2]*a,Z_=p[2]+f[0]*a,r=R(),h=at(X,Z_),n=nor(X,Z_);if(n[1]<.6||h<c.water)continue;const s=.35+1.9*r**3;if(h+s*1.2>p[1]-5&&Math.abs(a)<14)continue;rock.push([X,h,Z_,s,R(),2+Math.floor(R()*2.999)])}
+  // ---------- further lines (build/lines/<name>_<id>.json, found on the finished land by build/line.mjs): a ledge to jump from, and no tree or boulder in the way
+  const more=linesOf(c).slice(1).map(l=>({id:l.id,...lay(JSON.parse(fs.readFileSync(new URL(`build/lines/${c.name}_${l.id}.json`,ROOT))),at,at)}));if(more.length){for(const l of more){ledge(l,H,FINE,CELL);trial(l.id,l,at)}const way=inWay(more);for(const A of[T,rock]){let k=0;for(const t of A)if(A===T?!way.tree(t[0],t[1],t[2],17*t[3]*(c.name==='rift'?.24:1)):!way.stone(t[0],t[1],t[2],t[3]))A[k++]=t;console.log(`  ${A.length-k} ${A===T?'trees':'boulders'} taken out of the way`);A.length=k}}
   // ---------- on disk
   const M=1024,cv=new Uint8Array(M*M*2);{const fl=c._fl,so=c._so;for(let j=0;j<M;j++)for(let i=0;i<M;i++){let f=0,s=0;for(const q of[0,1,FINE,FINE+1]){f+=fl[j*2*FINE+i*2+q];s+=so[j*2*FINE+i*2+q]}cv[j*M+i]=clamp(Math.log2(1+f/4)*26,0,255);cv[M*M+j*M+i]=clamp(128+s*14,0,255)}}
   const z=store(c.name,{H,F,cover:cv,things:[...T,...rock]});
   fs.writeFileSync(new URL(`assets/${c.name}/path.json`,ROOT),JSON.stringify({ds:DS,finish:fin,len:path.len,down:Math.round(c.top-L[fin/DS][1]),time:+L[fin/DS][4].toFixed(1),line:L.map(p=>[+p[0].toFixed(2),+p[1].toFixed(2),+p[2].toFixed(2),+p[3].toFixed(3)]).flat()}));
+  for(const l of more)fs.writeFileSync(new URL(`assets/${c.name}/path_${l.id}.json`,ROOT),JSON.stringify(file(l)));
   console.log(`  ${T.length} trees, ${rock.length} boulders, files ${z.join(' + ')} MB`);
   if(process.env.RAW){fs.writeFileSync(`${process.env.RAW}/${c.name}.f32`,Buffer.from(H.buffer));fs.writeFileSync(`${process.env.RAW}/${c.name}.far.f32`,Buffer.from(F.buffer))}
   console.timeEnd(c.name)}

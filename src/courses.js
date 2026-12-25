@@ -7,7 +7,7 @@ export const FINE=2048,CELL=3,SIZE=FINE*CELL,FAR=2048,FCELL=20,FSIZE=FAR*FCELL,F
 export const DS=4;
 export const COURSES=[
  // real places, from the survey: build/real.py fetches them, build/line.mjs finds the way down, build/place.mjs puts it together
- {name:'churfirsten',title:'Churfirsten',say:'Under the walls of the seven peaks, out over the Walensee',real:true,trees:['fir','beech'],rival:'Juno',seed:61,sun:{az:236,el:20},floor:419,water:418.9,room:19,lake:[-11100,3700,5450,8200],arches:[]},
+ {name:'churfirsten',title:'Churfirsten',say:'Seven peaks above the Walensee, and the gorge they call the Crack',real:true,trees:['fir','beech'],rival:'Juno',seed:61,sun:{az:243,el:31},floor:419,water:418.9,lake:[-11100,3700,5450,8200],arches:[]},
  {name:'eiger',title:'Eiger',say:'Down the north face and through the woods to Grindelwald',real:true,trees:['fir','beech'],rival:'Juno',seed:67,sun:{az:304,el:17},floor:950,water:-1e4,arches:[]},
  {name:'lauterbrunnen',title:'Lauterbrunnen',say:'Off the Schwarzmönch into the valley of waterfalls',real:true,trees:['fir','beech'],rival:'Juno',seed:71,sun:{az:226,el:30},floor:800,water:-1e4,arches:[]},
  {name:'matterhorn',title:'Matterhorn',say:'From the top at sunrise, over the glaciers at its foot',real:true,trees:['fir','beech'],rival:'Juno',seed:73,sun:{az:82,el:16},floor:1950,water:-1e4,arches:[]},
@@ -23,3 +23,33 @@ export const COURSES=[
   pts:[[4650,4700,.30,2,26,60,-30,60,-50],[4540,4560,.30,190,40,120,80,120,-60],[4320,4240,.36,36,28,90,110,100,60],[4170,3870,.40,17,18,60,140,60,130],[3930,3530,.30,16,17,54,150,60,120],[3560,3340,.38,17,15,90,170,90,-150],[3180,3160,.42,15,14,80,190,80,-170],[2860,2870,.30,16,14,90,-130,90,-120],[2640,2500,.40,15,16,50,170,50,150],[2360,2210,.36,16,17,46,190,50,170],[2010,2040,.30,18,18,60,180,70,-120],[1700,1850,.12,110,80,140,170,200,-60],[1390,1590,0,330,300,500,20,500,-20],[1000,1290,0,330,300,500,0,500,0]],
   finish:11.3,rock:[.72,.76,.82],arches:[8.5]},
 ];
+// The lines of each place. the first one is the place's own (assets/<place>/path.json), every other has a name in the file system too (id: path_<id>.json, build/lines/<place>_<id>.json)
+// level: 1 easy, 2 needs practice, 3 hard. gold: points it takes for the gold medal, on top of being faster than the rival (records.js). rec: under which name the record of a first line is kept, where that is not the place's own length, drop, time and the tightest place are not written here, they are worked out from the line itself (study.js)
+export const LINES={
+ churfirsten:[{id:'',rec:'crack',name:'The Crack',say:'Off the Hinterrugg, over the terraces, into the gorge and out through the gate in the wall',level:3,gold:2800},
+  {id:'rim',name:'Along the rim',say:'The same jump, but beside the gorge: a look down into it, then off the edge of the wall',level:1,gold:2400},
+  {id:'walls',name:'Under the walls',say:'Under the walls of the seven peaks, out over the Walensee',level:2,gold:4000}],
+ eiger:[{id:'',name:'North face',say:'Across the great wall, then through the woods to Grindelwald',level:3,gold:10000},
+  {id:'west',name:'West flank',say:'Off the shoulder, over the rock steps and out over the meadows',level:3,gold:6000},
+  {id:'east',name:'Eastern gully',say:'Into a wide gully of its own and straight down to the valley',level:1,gold:4000}],
+ lauterbrunnen:[{id:'',name:'Schwarzmönch',say:'Along the dark wall and out into the valley of waterfalls',level:3,gold:4000},
+  {id:'gorge',name:'The gorge',say:'From high up under the glaciers, down where the water goes',level:2,gold:5000},
+  {id:'wall',name:'West wall',say:'Short and fast, off the other side of the valley and along its great wall',level:2,gold:2500}],
+ matterhorn:[{id:'',name:'From the top',say:'Off the summit at sunrise, over the glaciers at its foot',level:3,gold:9000},
+  {id:'east',name:'East face',say:'Down the side that has the first sun, to the ice below',level:2,gold:4000},
+  {id:'north',name:'North side',say:'Over the northern glacier and down its last cliffs',level:1,gold:8000}],
+ everest:[{id:'',name:'Khumbu Icefall',say:'Off the west shoulder, low over the broken ice',level:2,gold:4000},
+  {id:'lhola',name:'West shoulder',say:'Down the open flank towards Base Camp',level:1,gold:2800},
+  {id:'nuptse',name:'Nuptse',say:'Off the neighbour in the south, along its ribs to the glacier',level:3,gold:4000}],
+ maunakea:[{id:'',name:'Between the domes',say:'Over the summit, low between the telescopes',level:1,gold:3000},
+  {id:'south',name:'Southern cones',say:'High and wide past the summit, with the craters below you',level:1,gold:800}],
+ ridge:[{id:'',name:'Down the snow',say:'Off the summit, down the snow, into the larches',level:3,gold:14000},
+  {id:'south',name:'The lower shoulder',say:'Off a shoulder in the south, close over its ribs to the foot of the mountain',level:3,gold:3200}],
+ rift:[{id:'',name:'Through the arches',say:'A slot canyon, two arches, no room to spare',level:3,gold:36000},
+  {id:'north',name:'Off the plateau',say:'Out of the canyon for once: over the edge of the plateau and along its spurs to the plain',level:3,gold:3000}],
+ fjord:[{id:'',name:'The long dive',say:'Sea cliffs, cold air, one long dive to the water',level:3,gold:18000},
+  {id:'east',name:'To the flat shore',say:'Off the hills in the east and down the open slopes to the shore',level:2,gold:2900}],
+};
+export const linesOf=c=>LINES[c.name]||[{id:'',name:c.title,say:c.say,level:2}];
+// what a flight has to know about its line: what all lines of the place share, and what is its own. rock arches stand where the first line put them
+export const wayOf=(c,l,base,own)=>l.id?{...base,...own,id:l.id,name:l.name,first:base.line}:{...base,id:'',name:l.name};

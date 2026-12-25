@@ -43,14 +43,14 @@ It prints the address to open, such as `https://192.168.1.20:5180/`. Browsers on
 
 | Button | |
 |---|---|
-| Trigger | on the edge: jump without a swing; in flight: roll; past the finish: pull the parachute |
-| A or X | menu: other places, view, map, moving air, comfort settings, leave |
+| Trigger | on the edge: jump without a swing; in flight: roll; past the finish: pull the parachute; after a crash or a landing: jump again |
+| A or X | menu: carry on, start again, another place, settings, leave; once more: back |
 | B or Y | see through your own eyes or from behind |
 | Thumbstick | steers too, on top of the arms |
 
 The small model of the mountain at the lower left shows the line, you (orange) and Juno (teal); the menu can hide it. If the controllers drop out for more than half a second, the flight waits until they are back.
 
-After landing, pull your arms in and spread them to get back to the edge. If turns make you queasy, leave "Tunnel in turns" on and "Horizon" on "stays level" (both are the default), or fly from behind.
+If turns make you queasy, leave "Tunnel in turns" on and "Horizon" on "stays level" (both are the default), or fly from behind.
 
 If the headset cannot keep up, the game draws fewer trees and then fewer dots by itself. With a strong PC there is a second way: stream the PC to the headset (SteamVR with PICO Connect, for example) and open the game in Chrome on the PC. It then uses the finer pictures.
 
