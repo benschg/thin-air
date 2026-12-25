@@ -29,7 +29,7 @@ It prints the address to open, such as `https://192.168.1.20:5180/`. Browsers on
 1. On the PC: `npm run lan`. Headset and PC have to be in the same network.
 2. In the headset, open its browser and go to the address that was printed, with the `https://` in front.
 3. The browser warns about the certificate: "Advanced", then "Proceed".
-4. Choose a line and press **Fly in VR**. Allow VR if the browser asks.
+4. Choose a place, press **Fly in VR** and allow it if the browser asks. The mountain then stands in front of you as a model with its lines: point at one and pull the trigger. (Pressing **Fly in VR** where the lines are shown on the screen takes you straight to the edge of that line.)
 5. Stand with room for both arms. Spread them and hold them still until the controllers buzz: that measures your reach. Then swing both arms, and you jump.
 
 | Your arms | What the suit does |
@@ -44,7 +44,7 @@ It prints the address to open, such as `https://192.168.1.20:5180/`. Browsers on
 | Button | |
 |---|---|
 | Trigger | on the edge: jump without a swing; in flight: roll; past the finish: pull the parachute; after a crash or a landing: jump again |
-| A or X | menu: carry on, start again, another place, settings, leave; once more: back |
+| A or X | menu: carry on, start again, another line, another place, settings, leave; once more: back |
 | B or Y | see through your own eyes or from behind |
 | Thumbstick | steers too, on top of the arms |
 
@@ -64,25 +64,43 @@ If the headset cannot keep up, the game draws fewer trees and then fewer dots by
 | Start over | R | X | |
 | Moving air: off, subtle, strong | T | | |
 | Camera (chase, helmet, far) | V | Y | |
-| Another line | N | B | |
+| Back to the choice of lines | N | B | |
 | Pause | P or Esc | Start | |
 | Sound / hide the display / frame rate | M / H / F | | |
 
 **How it scores.** Within 22 m of the ground you earn points, more the closer you are, and a multiplier builds up to ×8. Arches, passing Juno and low rolls pay extra. Past the finish, the later you pull, the more it pays; at 46 m the reserve opens by itself. Flying low is also faster, because the air carries better close to the ground. Glancing touches cost speed, steep ones end the run.
 
-**The lines.** Best times and points are kept in the browser.
+**The lines.** Every mountain has two or three ways down. Before you jump, a model of the mountain shows them all, with the height of the line over the ground, how hard it is and how long Juno takes. Pick one with ↑ ↓, its number or a click, turn the mountain with the mouse, and jump with the space bar.
 
-| | Length | Down | |
-|---|---|---|---|
-| Churfirsten | 4.0 km | 1,609 m | under the walls of the seven peaks, out over the Walensee |
-| Eiger | 5.2 km | 2,416 m | the north face, then the woods above Grindelwald |
-| Lauterbrunnen | 2.7 km | 1,147 m | off the Schwarzmönch into the valley of waterfalls |
-| Matterhorn | 3.8 km | 1,711 m | from the top at sunrise, over the glaciers |
-| Everest | 3.2 km | 1,759 m | off the west shoulder, down the Khumbu Icefall towards Base Camp |
-| Mauna Kea | 2.9 km | 1,208 m | out of a helicopter, between the telescopes |
-| Ridge, Rift, Fjord | | | made-up mountains, each carved around its line |
+| | Line | Length | Down | |
+|---|---|---|---|---|
+| Churfirsten | The Crack | 2.8 km | 1,462 m | hard |
+|  | Along the rim | 2.8 km | 1,458 m | easy |
+|  | Under the walls | 4.0 km | 1,609 m | needs practice |
+| Eiger | North face | 5.2 km | 2,416 m | hard |
+|  | West flank | 3.4 km | 1,417 m | hard |
+|  | Eastern gully | 3.0 km | 1,551 m | easy |
+| Lauterbrunnen | Schwarzmönch | 2.7 km | 1,147 m | hard |
+|  | The gorge | 2.2 km | 989 m | needs practice |
+|  | West wall | 1.2 km | 594 m | needs practice |
+| Matterhorn | From the top | 3.8 km | 1,711 m | hard |
+|  | East face | 2.3 km | 1,033 m | needs practice |
+|  | North side | 3.0 km | 1,387 m | easy |
+| Everest | Khumbu Icefall | 3.2 km | 1,759 m | needs practice |
+|  | West shoulder | 2.7 km | 1,468 m | easy |
+|  | Nuptse | 2.7 km | 1,347 m | hard |
+| Mauna Kea | Between the domes | 2.9 km | 1,208 m | easy |
+|  | Southern cones | 2.5 km | 982 m | easy |
+| Ridge | Down the snow | 4.7 km | 2,088 m | hard |
+|  | The lower shoulder | 3.1 km | 1,860 m | hard |
+| Rift | Through the arches | 4.5 km | 2,062 m | hard |
+|  | Off the plateau | 2.1 km | 1,160 m | hard |
+| Fjord | The long dive | 4.7 km | 2,161 m | hard |
+|  | To the flat shore | 3.1 km | 1,921 m | needs practice |
 
-**What is real.** The four Swiss places are built from the national survey: heights, aerial photos, single trees and houses. Mauna Kea is built from US survey data, with simple shapes for the telescopes. Everest has only been measured from space, one point every 30 m: the big shapes and the colours are real, the flutes, ice blocks and the wall you jump from are made up. Beyond the Swiss border, south of the Matterhorn, the photo is coarser.
+**Medals.** Bronze for reaching the finish, silver for beating Juno, gold for beating Juno with a number of points that is different for every line. Best times, points and medals are kept in the browser. No line is locked.
+
+**What is real.** The four Swiss places are built from the national survey: heights, aerial photos, single trees and houses. Mauna Kea is built from US survey data, with simple shapes for the telescopes. Everest has only been measured from space, one point every 30 m: the big shapes and the colours are real, the flutes, ice blocks and the wall you jump from are made up. Beyond the Swiss border, south of the Matterhorn, the photo is coarser. Ridge, Rift and Fjord are made up, each carved around its first line.
 
 ## How it is built
 
@@ -92,6 +110,8 @@ Plain JavaScript modules and shaders. No libraries, no build step.
 |---|---|
 | `src/main.js` | Loading, input, the loop, the display |
 | `src/start.js`, `src/result.js` | Start screen, and how a flight went |
+| `src/plan.js`, `src/study.js` | The choice of a line: the mountain as a model, the profile, what is known about each line |
+| `src/records.js` | Best times, points and medals |
 | `src/game.js` | One flight: scoring, contact, crash, parachute, rival, camera |
 | `src/flight.js` | Flight model and autopilot, shared with the tools |
 | `src/land.js`, `src/landwork.js` | Heights, distance to the ground, mountain shadows; which squares of ground to draw how finely |
@@ -111,7 +131,7 @@ Plain JavaScript modules and shaders. No libraries, no build step.
 
 ### Changing the made-up lines
 
-`build/terrain.mjs` first flies each line with the game's own physics, then carves the mountain around that flight and lets rain erode it. That is why every line can be flown. After changing the points of a line in `src/courses.js`, run `node build/terrain.mjs ridge`. It takes about a minute per line. Changing only the sun or the texts needs no rebuild.
+`build/terrain.mjs` first flies each line with the game's own physics, then carves the mountain around that flight and lets rain erode it. That is why every line can be flown. After changing the points of a line in `src/courses.js`, run `node build/terrain.mjs ridge`. It takes about a minute per line. Changing only the sun or the texts needs no rebuild. Their other lines (`build/lines/`) were searched on the finished mountain, which stays as it is but for the ledge to jump from.
 
 ### Pictures
 
@@ -131,6 +151,15 @@ node build/place.mjs eiger work 5        # test it and write assets/eiger/
 ```
 
 The lines in the game are kept in `build/lines/`; `node build/place.mjs eiger work` without a number uses them again. The search is partly chance and finds a different line each time.
+
+**Another line for a place.** Describe in `build/plans.mjs` where to look for it, under a name such as `eiger_west`, and add it to `LINES` in `src/courses.js`. Then
+
+```
+node build/line.mjs eiger_west work list      # cliffs to jump from
+node build/line.mjs eiger_west work 5         # look for a line from cliff 5: writes work/eiger/eiger_west_5.json
+```
+
+Copy that file to `build/lines/eiger_west.json` and run `node build/place.mjs eiger work`. It cuts the ledges of all lines, keeps the trees out of their way and flies each of them as a test.
 
 Mauna Kea uses `node build/aim.mjs` instead of `line.mjs`: the volcano is flatter than a wingsuit glides, so the flight starts in the air and is aimed at the gap between the telescopes. `build/lite.mjs` makes the lighter pilot for headsets (needs `npm install meshoptimizer`). `s2.py`, `ledge.mjs` and `store.mjs` are parts the others use.
 
