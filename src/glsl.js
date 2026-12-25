@@ -41,7 +41,7 @@ float shLand(vec3 p){return smoothstep(-2.5,4.5,p.y-lay(p.xz).y);}
 // how much of the way to a point lies in the sun
 float way(vec3 rel){return (shLand(cam.xyz+rel*.25)+shLand(cam.xyz+rel*.55)+shLand(cam.xyz+rel*.85))/3.;}
 `;
-const NOISE=`
+export const NOISE=`
 float h3(ivec3 p){int h=(p.x*int(0x8da6b343u))^(p.y*int(0xd8163841u))^(p.z*int(0xcb1ab31fu));h=(h^int(uint(h)>>13u))*0x5bd1e995;h=h^int(uint(h)>>15u);return float(uint(h)>>8u)/16777216.;}
 vec4 vnd(vec3 x){ivec3 i=ivec3(floor(x));vec3 f=fract(x),u=f*f*(3.-2.*f),du=6.*f*(1.-f);float a=h3(i),b=h3(i+ivec3(1,0,0)),c=h3(i+ivec3(0,1,0)),d=h3(i+ivec3(1,1,0)),e=h3(i+ivec3(0,0,1)),g=h3(i+ivec3(1,0,1)),h=h3(i+ivec3(0,1,1)),k=h3(i+ivec3(1,1,1));
  float k0=a,k1=b-a,k2=c-a,k3=e-a,k4=a-b-c+d,k5=a-c-e+h,k6=a-b-e+g,k7=-a+b+c-d+e-g-h+k;return vec4(k0+k1*u.x+k2*u.y+k3*u.z+k4*u.x*u.y+k5*u.y*u.z+k6*u.z*u.x+k7*u.x*u.y*u.z,du*vec3(k1+k4*u.y+k6*u.z+k7*u.y*u.z,k2+k5*u.z+k4*u.x+k7*u.z*u.x,k3+k6*u.x+k5*u.y+k7*u.x*u.y));}

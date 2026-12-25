@@ -1,5 +1,5 @@
 // The suits: how each one looks, how it flies, and how it is won. A new suit is one more line in the table.
-import {COURSES,linesOf} from './courses.js';import {best,keep,record} from './records.js';
+import {COURSES} from './courses.js';import {best,keep} from './records.js';
 const hex=h=>[0,2,4].map(i=>(parseInt(h.slice(i,i+2),16)/255)**2.2);
 // look: dark, main, second, light [cloth], helmet, its stripe, visor [helmet], and what differs from: glow colour, pack, carbon, glow, thin (how much light comes through), metal, kind of helmet (0 flash, 1 crest, 2 stripes, 3 like the cloth, 4 a glowing line), arms and legs (size of the wings), body (pattern there too)
 const look=(pattern,cloth,helmet,o={})=>{const c=cloth.split(' ').map(hex),h=helmet.split(' ').map(hex);return new Float32Array([...c[0],pattern,...c[1],o.glow||0,...c[2],o.thin??1,...c[3],o.metal||0,...h[0],o.kind||0,...h[1],0,...h[2],0,...hex(o.shine||'000000'),o.arms||0,...hex(o.pack||'25272b'),o.legs||0,...hex(o.carbon||cloth.split(' ')[1]),o.body||0])};
@@ -19,28 +19,37 @@ export const SUITS=[
  {id:'gossamer',name:'Gossamer',say:'So light that the ribs show against the sun.',look:look(10,'8c949c f1f3f2 e88f6a 6fb7c4','ffffff e88f6a bfeaff',{thin:3,pack:'7d858c',kind:1}),goal:'Finish without a scratch, but pass closer than 3 m',at:s=>[s.clean?1:0,1]},
  {id:'aurum',name:'Aurum',say:'Gold. There is nobody left to be faster than.',look:look(11,'2a2118 e0b04a b7812c fff0c4','e0b04a 2a2118 ffd76a',{metal:1,thin:.2,kind:1,pack:'2e251b'}),goal:'Be down before Juno at all nine places',at:s=>[Object.keys(s.beat).length,COURSES.length]},
  {id:'kestrel',name:'Kestrel',say:'A carbon wing on struts under the chest. It carries far and turns in wide curves.',special:1,parts:['foil'],look:look(12,'23262b e6ea3a 3b4048 f4f4ee','23262b e6ea3a e6ff8a',{kind:0,pack:'1b1d21',carbon:'e6ea3a'}),bars:[9,6,3,5],fly:{lift:1.05,drag:.85,turn:.90,lean:.88,stone:1.15},goal:'Be down before Juno at Lauterbrunnen and at the Eiger',at:s=>[(s.beat.lauterbrunnen?1:0)+(s.beat.eiger?1:0),2]},
- {id:'swift',name:'Swift',say:'Small carbon fins on arms and ankles. It turns where others go straight on.',special:1,parts:['fins'],look:look(13,'1b2430 e8edf0 1f7fd1 e0452f','e8edf0 1f7fd1 8fd0ff',{kind:0,pack:'1b2430',carbon:'e0452f'}),bars:[4,5,9,4],fly:{lift:.98,drag:1.05,turn:1.30,lean:1.45,stone:1},goal:'Fly through an arch in the Red Rift',at:s=>[s.arch?1:0,1]},
- {id:'dart',name:'Dart',say:'Hardly any wing, and a tail behind the helmet. It falls fast and keeps its speed.',special:1,parts:['tail'],look:look(13,'17181b d3342b f3f1ea f3f1ea','d3342b f3f1ea ffb0a0',{kind:1,arms:-.62,pack:'17181b',carbon:'d3342b'}),bars:[3,9,6,3],fly:{lift:.84,drag:.85,turn:1.02,lean:1.15,stone:.82},goal:'Reach 260 km/h',at:s=>[Math.min(260,Math.floor(s.v)),260,'km/h']},
+ {id:'swift',name:'Swift',say:'Small carbon fins on arms and ankles. It turns where others go straight on.',special:1,parts:['fins'],look:look(13,'1b2430 e8edf0 1f7fd1 e0452f','e8edf0 1f7fd1 8fd0ff',{kind:0,pack:'1b2430',carbon:'e0452f'}),bars:[5,5,9,4],fly:{lift:1,drag:1.01,turn:1.30,lean:1.45,stone:1},goal:'Fly through an arch in the Red Rift',at:s=>[s.arch?1:0,1]},
+ {id:'dart',name:'Dart',say:'Hardly any wing, and a tail behind the helmet. It falls fast and keeps its speed.',special:1,parts:['tail'],look:look(13,'17181b d3342b f3f1ea f3f1ea','d3342b f3f1ea ffb0a0',{kind:1,arms:-.62,pack:'17181b',carbon:'d3342b'}),bars:[5,9,5,3],fly:{lift:.88,drag:.84,turn:1.02,lean:1.15,stone:.82},goal:'Reach 260 km/h',at:s=>[Math.min(260,Math.floor(s.v)),260,'km/h']},
  {id:'cloud',name:'Cloud',say:'The largest wing there is, soft and slow. It forgives a lot.',special:1,look:look(10,'5f6f86 e9f0f7 7fa9d6 f7c9b0','ffffff 7fa9d6 cfe6ff',{kind:1,arms:.30,legs:.13,thin:2,pack:'55647a'}),bars:[6,3,6,9],fly:{lift:1.34,drag:1.28,turn:1.10,lean:.95,stone:1.1},goal:'Land softly three times: brake just above the ground',at:s=>[Math.min(3,s.soft),3]}];
 export const JUNO=look(0,'20303c 2f8a92 1d3a5e dbe2e0','20303c 2f8a92 a6e2ff');
 export const suit=id=>SUITS.find(s=>s.id===id)||SUITS[0],bars=s=>s.bars||PLAIN;
+// a small picture of it from above, in its colours: [outline, colour], 34 wide and 21 high around the middle
+export const shapes=s=>{const l=s.look,css=i=>`rgb(${[0,1,2].map(k=>Math.round(Math.min(1,l[i*4+k])**(1/2.2)*255))})`;return[...(s.parts?.includes('foil')?[['M-17-1L0-4L17-1L17 1L0-1L-17 1Z',css(9)]]:[]),['M0-7L12-3L14-1L5 9L-5 9L-14-1L-12-3Z',css(1)],['M12-3L14-1L5 9L4 6ZM-12-3L-14-1L-5 9L-4 6Z',css(2)],['M-2.4-7L2.4-7L2.6 0L4.4 6L-4.4 6L-2.6 0Z',css(0)],['M-2-8a2 2 0 1 0 4 0a2 2 0 1 0-4 0',css(4)]]};
 // ---------- what has been done so far. broken or missing notes count as nothing, and what the old records can tell is taken from them
 const num=(v,d=0)=>Number.isFinite(v)?v:d,map=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
-export const progress=()=>{const q=map(best('progress')),s={done:{},beat:{},won:Array.isArray(q.won)?q.won.filter(i=>SUITS.some(s=>s.id===i)):[],flights:num(q.flights),low:num(q.low),x:num(q.x,1),v:num(q.v),pull:num(q.pull,999),soft:num(q.soft),arch:num(q.arch),clean:num(q.clean)};for(const c of COURSES){if(map(q.done)[c.name]||linesOf(c).some(l=>num(record(c,l).t)>0))s.done[c.name]=1;if(map(q.beat)[c.name])s.beat[c.name]=1}s.flights=Math.max(s.flights,Object.keys(s.done).length);return s};
-const reached=(s,p)=>{if(!s.goal||p.won.includes(s.id))return true;const[a,b]=s.at(p);return a>=b};
-export const demo=()=>best('demo')===true||new URLSearchParams(globalThis.location?.search||'').has('demo'),setDemo=x=>{keep('demo',!!x);if(!x&&new URLSearchParams(location.search).has('demo')){const u=new URL(location.href);u.searchParams.delete('demo');history.replaceState(null,'',u)}};
-export const mine=(s,p=progress())=>reached(s,p),free=(s,p)=>demo()||mine(s,p);
-// the goal in words with how far it is: "Finish four different places, 2 of 4"
-export const goal=(s,p=progress())=>{const[a,b,u]=s.at(p),n=v=>Number.isInteger(v)?v:v.toFixed(1);return b===1?s.goal:`${s.goal}. So far ${n(a)}${u?` ${u}`:` of ${b}`}`};
-export const chosen=()=>{const s=suit(best('suit'));return free(s)?s:SUITS[0]},choose=s=>keep('suit',s.id);
-// new suits are only spoken of once there is a wardrobe to find them in
-export const OPEN=false;
+const flownAt=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i),n=/^thin-air-([a-z]+)(?:[_@].*)?$/.exec(k)?.[1];if(n&&COURSES.some(c=>c.name===n)&&num(map(best(k.slice(9))).t)>0)o[n]=1}}catch(e){}return o};
+export const progress=()=>{const q=map(best('progress')),old=flownAt(),s={done:{},beat:{},won:Array.isArray(q.won)?q.won.filter(i=>SUITS.some(s=>s.id===i)):[],flights:num(q.flights),low:num(q.low),x:num(q.x,1),v:num(q.v),pull:num(q.pull,999),soft:num(q.soft),arch:num(q.arch),clean:num(q.clean)};for(const{name:n}of COURSES){if(map(q.done)[n]||map(q.beat)[n]||old[n])s.done[n]=1;if(map(q.beat)[n])s.beat[n]=1}s.flights=Math.max(s.flights,Object.keys(s.done).length);return s};
+// won once is won for good, even if a goal should be changed one day
+export const mine=(s,p=progress())=>{if(!s.goal||p.won.includes(s.id))return true;const[a,b]=s.at(p);return a>=b};
+// the demo: every suit can be worn, and nothing counts. it lasts as long as the page stays open in this tab, or begins with ?demo in the address
+const tab=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem('thin-air-'+k);v===null?sessionStorage.removeItem('thin-air-'+k):sessionStorage.setItem('thin-air-'+k,v)}catch(e){}return null};
+if(new URLSearchParams(globalThis.location?.search||'').has('demo')&&tab('demo')!=='0')tab('demo','1');
+export const demo=()=>tab('demo')==='1',setDemo=x=>tab('demo',x?'1':'0');
+export const free=(s,p)=>demo()||mine(s,p);
+// how far a goal is, 0..1, and in words: "2 of 4"
+export const share=(s,p=progress())=>{const[a,b]=s.at(p);return Math.max(0,Math.min(1,a/b))},soFar=(s,p=progress())=>{const[a,b,u]=s.at(p),n=v=>Number.isInteger(v)?v:v.toFixed(1);return b===1?'':`${n(a)} of ${b}${u?' '+u:''}`};
+// the goal and how far it is, in one sentence or two
+export const goal=(s,p=progress())=>{const n=soFar(s,p);return n?`${s.goal}. So far ${n}`:s.goal};
+export const chosen=()=>{const s=suit(demo()&&tab('suit')||best('suit'));return free(s)?s:SUITS[0]},choose=s=>demo()?tab('suit',s.id):keep('suit',s.id);
+// the next one in the row, for the menu in the headset
+export const next=s=>SUITS[(SUITS.indexOf(s)+1)%SUITS.length];
 // ---------- during the flight: the numbers the goals ask for
-export const watch=r=>{const o=r.seen,v=r.me.speed;if(r.phase==='fly'&&r.t>2){o.v=Math.max(o.v,v*3.6);o.x=Math.max(o.x,r.x)}else if(r.phase==='canopy'){if(!r.landed)o.sink=-r.me.v[1];else if(!o.down){o.down=1;if(o.sink<2.6&&!demo()){const p=progress(),had=SUITS.filter(s=>mine(s,p));p.soft++;for(const s of SUITS)if(!had.includes(s)&&mine(s,p)){p.won.push(s.id);if(OPEN)r.pop(s.name,'a new suit for you',2.6)}keep('progress',p)}}}};
 export const blank=()=>({v:0,x:1,sink:9});
-// after it: write down what counts, and say which suits are new. in the demo nothing counts
-export const earn=(r,land)=>{if(demo())return[];const p=progress(),c=land.c.name,had=SUITS.filter(s=>mine(s,p)),o=r.seen||blank();p.v=Math.max(p.v,o.v);p.x=Math.max(p.x,o.x);p.low=Math.max(p.low,num(r.skimmed));p.arch=Math.max(p.arch,num(r.archN));
+export const watch=r=>{const o=r.seen,v=r.me.speed;if(r.phase==='fly'&&r.t>2){o.v=Math.max(o.v,v*3.6);o.x=Math.max(o.x,r.x)}else if(r.phase==='canopy'){if(!r.landed)o.sink=-r.me.v[1];else if(!o.down){o.down=1;if(o.sink<2.6&&!r.demo){const p=progress();p.soft++;keep('progress',p)}}}};
+// after it: write down what counts, and tell which suits are new. in the demo nothing counts
+export const news=(r,land)=>{if(r.demo)return[['Demo','this flight does not count']];const p=progress(),c=land.c.name,o=r.seen;p.v=Math.max(p.v,o.v);p.x=Math.max(p.x,o.x);p.low=Math.max(p.low,num(r.skimmed));p.arch=Math.max(p.arch,num(r.archN));
   if(r.phase!=='crash'&&r.done!==null){p.flights++;p.done[c]=1;if(r.mateDone===null||r.done<r.mateDone)p.beat[c]=1;if(r.byHand)p.pull=Math.min(p.pull,num(r.pullAt,999));if(!r.hits&&r.closest<3)p.clean++}
-  const now=SUITS.filter(s=>mine(s,p));p.won=now.filter(s=>s.goal).map(s=>s.id);keep('progress',p);return now.filter(s=>!had.includes(s))};
+  const now=SUITS.filter(s=>s.goal&&mine(s,p)),fresh=now.filter(s=>!p.won.includes(s.id));p.won=now.map(s=>s.id);keep('progress',p);return fresh.length?[[fresh[0].name,fresh.length>1?`and ${fresh.length-1} more: new suits for you`:'a new suit for you',true]]:[]};
 // a special suit has records of its own, so that times can be compared
 export const tag=r=>r.suit?.special?'@'+r.suit.id:'';

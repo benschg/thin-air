@@ -6,11 +6,11 @@ export const MEDAL=['','Bronze','Silver','Gold'];
 // place: a course or its name. line: a line or its id, '' is the first one of the place
 const which=(place,line)=>{const c=place.name?place:COURSES.find(c=>c.name===place),id=line?.name?line.id:line||'',L=linesOf(c);return[c,L.find(l=>l.id===id)||L[0]]},key=(c,l)=>{const id=l.id||l.rec;return c.name+(id?'_'+id:'')};
 // the record of a line: t seconds, pts points, m medal. all reading and writing of records goes through these two
-// suit: '' or the mark of a special suit (tag in suits.js), which has records of its own so that times can be compared
+// suit: '' or the mark of a special suit (tag in suits.js), which has records of its own so that times can be compared. a medal is a medal whatever one wears, so those are all kept with the usual record
 export const record=(place,line,suit='')=>best(key(...which(place,line))+suit)||{};
-export const flown=(place,line,{t,pts,m=0},suit='')=>{const w=which(place,line),b=record(...w,suit),q={t:!b.t||t<b.t?t:b.t,pts:Math.max(b.pts||0,pts),m:Math.max(b.m||0,m)};keep(key(...w)+suit,q);return q};
+export const flown=(place,line,{t,pts,m=0},suit='')=>{const w=which(place,line),b=record(...w,suit),q={t:!b.t||t<b.t?t:b.t,pts:Math.max(b.pts||0,pts),m:Math.max(b.m||0,m)};keep(key(...w)+suit,q);if(suit&&m)keep(key(...w),{...record(...w),m:Math.max(medals(...w),m)});return q};
 // the medal of a line: 0 none, 1 bronze, 2 silver, 3 gold. whoever came down before there were medals has bronze
-export const medals=(place,line,suit='')=>{const b=record(place,line,suit);return b.m||(b.t?1:0)};
+export const medals=(place,line)=>{const b=record(place,line);return b.m||(b.t?1:0)};
 // what each of them takes, and which one a flight has won. mate: when the rival was down, null if later
 export const goals=(place,line)=>{const[c,l]=which(place,line);return['','Reach the finish',`Beat ${c.rival}`,`Beat ${c.rival} with ${(l.gold||4000).toLocaleString('en')} points`]};
 export const earned=(place,line,{done,mate,pts})=>done===null?0:mate!==null&&done>=mate?1:pts>=(which(place,line)[1].gold||4000)?3:2;

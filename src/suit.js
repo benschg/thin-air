@@ -14,7 +14,7 @@ fn wide_(p:vec3f,ka:f32,kl:f32)->vec3f{let q:f32=abs(p.x);let bs:f32=mix(.17,.10
  let lw:f32=smoothstep(.55,1.03,p.z)*(1.-smoothstep(.55,.95,q/max(.062+.309*p.z,.05)));return vec3f(sign(p.x)*(q-d+d*k),mix(p.y,.012+(p.y-.012)*ty,smoothstep(0.,.04,d)),p.z+kl*lw);}
 fn flap(p:vec3f,f:vec4f,a:vec4f,sl:f32,t:f32)->vec2f{let q:f32=abs(p.x);let e:f32=(1.-f.z)*(1.-f.z);let lo:f32=1.-a.y;let cx:f32=q-.13;let cz:f32=p.z+.50;let rr:f32=sqrt(cx*cx+cz*cz);let ph:f32=atan2(cx,cz);
  let taut:f32=a.x*(sin(p.z*21.-t*58.+p.x*9.)*.0014+sin(p.x*33.+p.z*11.-t*83.)*.0010);let edge:f32=a.x*e*(sin(p.x*41.+t*97.)*.0026+sin(p.x*19.-p.z*9.-t*61.)*.0036);
- let fold:f32=sl*rr*(sin(ph*19.+rr*3.)*.034+sin(ph*41.-rr*9.+sin(t*21.+rr*9.)*.6*a.x)*.008)*smoothstep(.12,.45,rr)*smoothstep(.02,.10,q-.062-.309*p.z);let beat:f32=lo*(sin(p.x*17.+p.z*9.-t*37.)*.013+sin(p.x*31.-p.z*15.+t*52.)*.006);
+ let fold:f32=sl*rr*(sin(ph*19.+rr*3.)*.034+sin(ph*41.-rr*9.+sin(t*21.+rr*9.)*.6*a.x)*.008)*smoothstep(.12,.45,rr)*smoothstep(.02,.10,q-.062-.309*p.z)*smoothstep(-.01,.12,p.z+.541-.495*q*q-mix(.092,.050,clamp(q/.8,0.,1.)));let beat:f32=lo*(sin(p.x*17.+p.z*9.-t*37.)*.013+sin(p.x*31.-p.z*15.+t*52.)*.006);
  let sag:f32=min((lo*.022+sl*.012)*(.8+.2*sin(p.x*13.+p.z*9.-t*20.)),abs(p.y-.012)*.45);return f.x*vec2f(taut-sag,edge+fold+beat);}
 `;
 const LOOK_=`
@@ -134,7 +134,7 @@ mat4 bone(){return B[bi.x]*w.x+B[bi.y]*w.y+B[bi.z]*w.z+B[bi.w]*w.w;}
 vec3 cut(vec3 q){return D[7].w==0.&&D[8].w==0.?q:mix(q,wide_(q,D[7].w,D[8].w),min(1.,f.x*3.));}
 vec3 moved(){if(f.x<.004)return p;vec2 d=flap(p,f,a,smoothstep(.05,.55,1.-dot(B[p.x>0.?3:7][0].xyz,B[1][0].xyz)),a.w);return cut(p)+normalize(n.xyz)*d.x+vec3(0.,d.y,0.);}
 `;
-export const SUIT_VS=`out vec3 rel,N,r,n0,X_,Z_;out vec4 fl;flat out int k;out float sh;uniform float inside;void main(){mat4 m=bone();vec3 q=moved(),nn=normalize(n.xyz);if(inside>.5&&abs(p.x)<.2&&p.z<-.50){/* the head is left out: what was round it lies flat on the shoulders and is closed in the middle */if(n.w*127.996<.5){q.xy=mix(vec2(0.,.055),q.xy,smoothstep(-.665,-.60,q.z));nn=normalize(mix(vec3(0.,0.,-1.),nn,smoothstep(-.60,-.50,q.z)));}if(q.z<-.522)q.z=-.522+(q.z+.522)*(n.w*127.996<.5?.1:.5);m=B[1];}
+export const SUIT_VS=`out vec3 rel,N,r,n0,X_,Z_;out vec4 fl;flat out int k;out float sh;uniform float inside;void main(){mat4 m=bone();vec3 q=moved(),nn=normalize(n.xyz);if(inside>.5&&abs(p.x)<.2&&p.z<-.50){/* the head is left out: what was round it lies flat on the shoulders and is closed in the middle */if(n.w*127.996<.5){q.xy=mix(vec2(0.,.055),q.xy,smoothstep(-.665,-.60,q.z));nn=normalize(mix(vec3(0.,0.,-1.),nn,smoothstep(-.60,-.50,q.z)));}if(q.z<-.522)q.z=-.522+(q.z+.522)*(n.w*127.996<.5?.1:.16);m=B[1];}
 #if LITE==0
  if(f.x>.004){float sl=smoothstep(.05,.55,1.-dot(B[p.x>0.?3:7][0].xyz,B[1][0].xyz));vec2 d=flap(p,f,a,sl,a.w),u=flap(p+vec3(.012,0.,0.),f,a,sl,a.w)-d,v=flap(p+vec3(0.,0.,.012),f,a,sl,a.w)-d;nn=normalize(nn-vec3(u.x+u.y*nn.y,0.,v.x+v.y*nn.y)/.012);}
 #endif

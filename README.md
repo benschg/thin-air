@@ -63,7 +63,7 @@ If the headset cannot keep up, the game draws fewer trees and then fewer dots by
 | Roll; past the finish: pull the parachute | Space | A | tap |
 | Start over | R | X | |
 | Moving air: off, subtle, strong | T | | |
-| Camera (chase, helmet, far) | V | Y | |
+| Camera (chase, helmet, far, from the front) | V | Y | |
 | Back to the choice of lines | N | B | |
 | Pause | P or Esc | Start | |
 | Sound / hide the display / frame rate | M / H / F | | |
@@ -100,6 +100,8 @@ If the headset cannot keep up, the game draws fewer trees and then fewer dots by
 
 **Medals.** Bronze for reaching the finish, silver for beating Juno, gold for beating Juno with a number of points that is different for every line. Best times, points and medals are kept in the browser. No line is locked.
 
+**Suits.** There are 16, and each but the first is won by flying: the page "Suits" shows them, what they take and how far you are. Twelve only look different. Kestrel (a carbon wing), Swift (fins), Dart (hardly any wing) and Cloud (a very large one) also fly differently and have best times of their own. The demo switch on that page, or `?demo` in the address, lets you try them all, but nothing counts then.
+
 **What is real.** The four Swiss places are built from the national survey: heights, aerial photos, single trees and houses. Mauna Kea is built from US survey data, with simple shapes for the telescopes. Everest has only been measured from space, one point every 30 m: the big shapes and the colours are real, the flutes, ice blocks and the wall you jump from are made up. Beyond the Swiss border, south of the Matterhorn, the photo is coarser. Ridge, Rift and Fjord are made up, each carved around its first line.
 
 ## How it is built
@@ -122,7 +124,9 @@ Plain JavaScript modules and shaders. No libraries, no build step.
 | `src/tell.js` | Flight recorder for finding faults: `npm run debug` starts the network server and writes what the headset reports to `vr.log` |
 | `src/gl.js`, `src/glsl.js`, `src/air.js`, `src/meter.js` | Picture in the headset (WebGL 2, because headset browsers do not offer WebGPU inside VR), its sky and its exposure |
 | `src/trees.js`, `src/things.js`, `src/works.js` | Trees, stones, arches, houses, telescopes, helicopter |
-| `src/pose.js`, `src/puffs.js`, `src/sound.js` | Pilot poses, smoke, synthesized sound |
+| `src/pilot.js`, `src/suit.js`, `src/pose.js` | The pilot: steps of detail, cloth and gear (one source for both kinds of picture), poses |
+| `src/suits.js`, `src/wardrobe.js`, `src/suitpage.js` | The table of suits with their goals; the page to choose one, on the screen and in the headset |
+| `src/puffs.js`, `src/sound.js` | Smoke, synthesized sound |
 | `src/math.js`, `src/noise.js` | Small helpers |
 
 **Fine ground.** On a computer with a good graphics card the four Swiss places come with one height per metre and a photo at 0.75 m, 30 MB more to load each. Phones and a headset on its own use the lighter files (3 m and 1.5 m). The net of triangles gets denser or coarser with the time the graphics card needs. `?fine=0` in the address switches the fine ground off.
@@ -161,7 +165,7 @@ node build/line.mjs eiger_west work 5         # look for a line from cliff 5: wr
 
 Copy that file to `build/lines/eiger_west.json` and run `node build/place.mjs eiger work`. It cuts the ledges of all lines, keeps the trees out of their way and flies each of them as a test.
 
-Mauna Kea uses `node build/aim.mjs` instead of `line.mjs`: the volcano is flatter than a wingsuit glides, so the flight starts in the air and is aimed at the gap between the telescopes. `build/lite.mjs` makes the lighter pilot for headsets (needs `npm install meshoptimizer`). `s2.py`, `ledge.mjs` and `store.mjs` are parts the others use.
+Mauna Kea uses `node build/aim.mjs` instead of `line.mjs`: the volcano is flatter than a wingsuit glides, so the flight starts in the air and is aimed at the gap between the telescopes. `build/pilot.mjs` makes the pilot and the suit, also the lighter one for headsets (needs `npm install meshoptimizer`). `s2.py`, `ledge.mjs` and `store.mjs` are parts the others use.
 
 ## Credits
 
