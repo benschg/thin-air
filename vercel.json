@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "",
-  "buildCommand": "",
+  "buildCommand": "if grep -rlq \"^version https://git-lfs\" assets; then echo \"The pictures and maps are missing: is Git LFS on, is the quota used up?\"; exit 1; fi; du -sh assets",
   "outputDirectory": ".",
   "headers": [
     {
