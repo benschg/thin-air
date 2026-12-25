@@ -25,12 +25,12 @@ const crown=(seed,o)=>l=>{const R=rng(seed),V=[],I=[],lobes=[],N=o.lobes;for(let
   for(const b of lobes){const from=mix(.55,1,R())*b[1]*.72,s=[.004,Math.max(.12,from),0],m=add(mul(add(s,b),.5),[0,.02+R()*.02,0]);stick(V,I,[s,m,b.slice(0,3)],o.trunk*.42,.0016,[6,4,3][l]);
     if(!l)for(let k=0;k<7;k++){const a=R()*TAU,e=Math.acos(1-2*R()),q=add(b.slice(0,3),mul([Math.sin(e)*Math.cos(a),Math.cos(e)*.7,Math.sin(e)*Math.sin(a)],b[3]*.8));stick(V,I,[mix3_(m,b,.6),q],.0018,.0004,3)}}
   const n=o.cards[l],w=o.size[l];for(let k=0;k<n;k++){const b=lobes[Math.floor(R()*N)],a=R()*TAU,c=1-2*R(),q=Math.sqrt(1-c*c),rr=b[3]*Math.cbrt(mix(.30,1,R())),d=[q*Math.cos(a),c*o.flat,q*Math.sin(a)],p=add(b.slice(0,3),mul(d,rr)),out=nrm(add(mul(nrm([p[0],(p[1]-mix(o.low,o.high,.35))*.9,p[2]]),.75),mul(d,.6)));
-    const g=nrm(add(mul(d,.5),[R()-.5,(R()-.65)*.9,R()-.5])),S=nrm(cross(g,nrm([R()-.5,R()+.1,R()-.5]))),sz=w*(.7+R()*.6);card(V,I,mad(p,g,-sz*.5),g,sz,S,sz*.46,nrm(add(out,[0,.25,0])),l===0?2:0)}
+    const g=nrm(add(mul(d,.5),[R()-.5,(R()-.65)*.9,R()-.5])),S=nrm(cross(g,nrm([R()-.5,R()+.1,R()-.5]))),sz=w*(.7+R()*.6);card(V,I,mad(p,g,-sz*.5),g,sz,S,sz*.46,mul(nrm(add(out,[0,.25,0])),clamp(mix(.18,1,(rr/b[3]-.62)/.38)*mix(.62,1,c*.5+.5),.12,1)),l===0?2:0)}
   return done(V,I)};
 const mix3_=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)];
 const shrubNear=()=>{const R=rng(9),V=[],I=[];for(let k=0;k<9;k++){const a=R()*TAU,r=.03+R()*.05;stick(V,I,[[0,-.004,0],[Math.cos(a)*r*.5,.05,Math.sin(a)*r*.5],[Math.cos(a)*r*1.4,.10+R()*.03,Math.sin(a)*r*1.4]],.0022,.0006,3)}
   for(let k=0;k<360;k++){const a=R()*TAU,e=Math.acos(1-R()*.95),r=(.10+.03*R())*Math.cbrt(mix(.35,1,R())),c=[Math.cos(a)*Math.sin(e)*r,.030+Math.cos(e)*r*1.25,Math.sin(a)*Math.sin(e)*r],N=nrm([c[0],c[1]*.8+.02,c[2]]),g=nrm(add(mul(N,.8),[R()-.5,R()*.6,R()-.5])),s=.030+R()*.018;c[1]=Math.max(.006,c[1]);card(V,I,c,g,s,nrm(cross(g,[R()-.5,.3,R()-.5])),s*.36,N,2)}return done(V,I)};
-const beech=crown(17,{lobes:15,wide:.215,low:.30,high:.90,puff:.105,trunk:.017,flat:.85,cards:[2300,560,170],size:[.040,.080,.135]}),pine=crown(23,{lobes:9,wide:.225,low:.50,high:.93,puff:.095,trunk:.014,flat:.34,cards:[1500,420,130],size:[.044,.088,.140]});
+const beech=crown(17,{lobes:15,wide:.215,low:.30,high:.90,puff:.105,trunk:.017,flat:.85,cards:[2300,560,170],size:[.040,.080,.135]}),beechF=crown(17,{lobes:21,wide:.225,low:.24,high:.91,puff:.092,trunk:.015,flat:.85,cards:[3600,1500,520],size:[.036,.054,.086]}),pine=crown(23,{lobes:9,wide:.225,low:.50,high:.93,puff:.095,trunk:.014,flat:.34,cards:[1500,420,130],size:[.044,.088,.140]});
 // ---------- pictures. green: how light, alpha: where it is
 const paint=(w,h,f)=>{const c=new OffscreenCanvas(w,h),g=c.getContext('2d');g.lineCap='round';f(g,rng(31));return c},dark=(g,k,a=1)=>`rgba(${k*.7|0},${k|0},${k*.5|0},${a})`;
 // one twig of spruce: needles all round a stem, the ones on top lighter
@@ -45,11 +45,11 @@ const leaves=(w,h,n,l)=>paint(w,h,(g,R)=>{const stem=(x,y,a,L,d)=>{const X=x+Mat
 // pine: long needles in bundles, like brushes
 const brushes=(w,h,n,l)=>paint(w,h,(g,R)=>{const B=[[.5,.12],[.30,.24],[.70,.28],[.46,.38],[.22,.48],[.78,.52],[.52,.60],[.34,.72],[.66,.76]].slice(0,n);g.strokeStyle='rgb(82,62,46)';for(const[x,y]of B){g.lineWidth=w/512*7;g.beginPath();g.moveTo(w/2,h*.99);g.quadraticCurveTo(w/2,h*(y+.25),w*x,h*y);g.stroke()}
   for(const[x,y]of B)for(let k=0;k<150;k++){const a=-Math.PI/2+(R()+R()+R()-1.5)*2.5,q=l*w*(.6+R()*.5);g.strokeStyle=dark(g,60+R()*160);g.lineWidth=w/512*(2.6+R()*1.6);g.beginPath();g.moveTo(w*x,h*y);g.lineTo(w*x+Math.cos(a)*q,h*y+Math.sin(a)*q);g.stroke()}});
-// code: which green it gets in the shader. far: the shape its distant picture is taken of
+// fine: the same with more leaves, for the picture on a screen. code: which green it gets in the shader. far: the shape its distant picture is taken of
 export const TREES={
   fir:{code:0,mesh:[spruceNear,()=>spruceFar(0),()=>spruceFar(1)],pics:[bough,sprig]},
   shrub:{code:1,mesh:[shrubNear,()=>shrub(0),()=>shrub(1)],pics:[twig,(w,h)=>leaves(w,h,17,.15)]},
-  beech:{code:2,mesh:[()=>beech(0),()=>beech(1),()=>beech(2)],pics:[(w,h)=>leaves(w,h,26,.125),(w,h)=>leaves(w,h,15,.21)]},
+  beech:{code:2,mesh:[()=>beech(0),()=>beech(1),()=>beech(2)],fine:[()=>beechF(0),()=>beechF(1),()=>beechF(2)],pics:[(w,h)=>leaves(w,h,26,.125),(w,h)=>leaves(w,h,15,.21)]},
   pine:{code:3,mesh:[()=>pine(0),()=>pine(1),()=>pine(2)],pics:[(w,h)=>brushes(w,h,9,.20),(w,h)=>brushes(w,h,6,.30)]}};
 // a small stone for scattering, and a house: gable along x, one unit in each direction, the roof reaching out over the walls. uv: metres are put on in the shader; last: 0 wall, 1 roof
 export const house=()=>{const V=[],I=[],quad=(a,b,c,d,k)=>{const n=nrm(cross(sub(b,a),sub(d,a))),o=V.length/7;for(const p of[a,b,c,d])V.push(...p,...n,k);I.push(o,o+1,o+2,o,o+2,o+3)},E=.62,e=.055,g=.07;

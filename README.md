@@ -102,7 +102,7 @@ If the headset cannot keep up, the game draws fewer trees and then fewer dots by
 
 **Suits.** There are 16, and each but the first is won by flying: the page "Suits" shows them, what they take and how far you are. Twelve only look different. Kestrel (a carbon wing), Swift (fins), Dart (hardly any wing) and Cloud (a very large one) also fly differently and have best times of their own. The demo switch on that page, or `?demo` in the address, lets you try them all, but nothing counts then.
 
-**What is real.** The four Swiss places are built from the national survey: heights, aerial photos, single trees and houses. Mauna Kea is built from US survey data, with simple shapes for the telescopes. Everest has only been measured from space, one point every 30 m: the big shapes and the colours are real, the flutes, ice blocks and the wall you jump from are made up. Beyond the Swiss border, south of the Matterhorn, the photo is coarser. Ridge, Rift and Fjord are made up, each carved around its first line.
+**What is real.** The four Swiss places are built from the national survey: heights, aerial photos, single trees and houses. Mauna Kea is built from US survey data, with simple shapes for the telescopes. Everest has only been measured from space, one point every 30 m: the big shapes and the colours are real, the flutes, ice blocks and the wall you jump from are made up. Beyond the Swiss border, south of the Matterhorn, the photo is coarser. In the country around the four Swiss places the trees and houses stand where the survey saw them, too. Ridge, Rift and Fjord are made up, each carved around its first line.
 
 ## How it is built
 
@@ -117,6 +117,7 @@ Plain JavaScript modules and shaders. No libraries, no build step.
 | `src/game.js` | One flight: scoring, contact, crash, parachute, rival, camera |
 | `src/flight.js` | Flight model and autopilot, shared with the tools |
 | `src/land.js`, `src/landwork.js` | Heights, distance to the ground, mountain shadows; which squares of ground to draw how finely |
+| `src/outside.js`, `src/outwork.js` | The finer country around a place: fetched and prepared in the background |
 | `src/courses.js`, `src/look.js` | The places, their sun, air and ground |
 | `src/gpu.js`, `src/wgsl.js` | Picture on the screen (WebGPU) |
 | `src/vr.js`, `src/arms.js` | The flight in the headset, and how the arms steer |
@@ -130,6 +131,8 @@ Plain JavaScript modules and shaders. No libraries, no build step.
 | `src/math.js`, `src/noise.js` | Small helpers |
 
 **Fine ground.** On a computer with a good graphics card the four Swiss places come with one height per metre and a photo at 0.75 m, 30 MB more to load each. Phones and a headset on its own use the lighter files (3 m and 1.5 m). The net of triangles gets denser or coarser with the time the graphics card needs. `?fine=0` in the address switches the fine ground off.
+
+**The country around.** The same computers also get a finer view of what lies outside the 6 km square you fly in: 16 km around it with a height every 4 m, a photo at 2 m and up to 520,000 single trees, and 41 km with a height every 10 m and a photo at 5 m (Everest and Mauna Kea have coarser sources and no trees there). That is another 13 to 31 MB, and about 1.4 GB on the graphics card. On the screen it is fetched last: you can jump before it is there, and the coarse country then turns into the fine one within four seconds. In a headset driven by the PC it is loaded before the jump. Phones and a headset on its own never fetch it. `?ring=0` switches it off.
 
 **Near and far.** The ground is a grid that gets finer towards you, and it gains layers of texture and relief up close. Trees come in three steps and turn into flat pictures in the distance.
 
@@ -148,7 +151,9 @@ Needs Python with `numpy` and `opencv-python`, and an empty work folder for the 
 ```
 python build/real.py eiger work          # Swiss places: fetch and prepare
 python build/fine.py eiger work          # the fine ground, after real.py (about 1 GB of downloads)
+python build/ring.py eiger work          # the country around, after real.py (about 700 MB of downloads)
 python build/world.py everest work       # Everest and Mauna Kea
+python build/ring_world.py everest work  # the country around these two, after world.py
 node build/line.mjs eiger work list      # cliffs to jump from
 node build/line.mjs eiger work 5         # look for a flyable line from cliff 5
 node build/place.mjs eiger work 5        # test it and write assets/eiger/
@@ -165,13 +170,14 @@ node build/line.mjs eiger_west work 5         # look for a line from cliff 5: wr
 
 Copy that file to `build/lines/eiger_west.json` and run `node build/place.mjs eiger work`. It cuts the ledges of all lines, keeps the trees out of their way and flies each of them as a test.
 
-Mauna Kea uses `node build/aim.mjs` instead of `line.mjs`: the volcano is flatter than a wingsuit glides, so the flight starts in the air and is aimed at the gap between the telescopes. `build/pilot.mjs` makes the pilot and the suit, also the lighter one for headsets (needs `npm install meshoptimizer`). `s2.py`, `ledge.mjs` and `store.mjs` are parts the others use.
+Mauna Kea uses `node build/aim.mjs` instead of `line.mjs`: the volcano is flatter than a wingsuit glides, so the flight starts in the air and is aimed at the gap between the telescopes. `build/pilot.mjs` makes the pilot and the suit, also the lighter one for headsets (needs `npm install meshoptimizer`). `s2.py`, `ringlib.py`, `ledge.mjs` and `store.mjs` are parts the others use. `python build/ringlib.py "assets/*"` tells the game about ring files that were copied in by hand.
 
 ## Credits
 
 - Inspired by Low Sun, a downhill longboard game by brandongalang. No code or pictures of it are used here.
 - Ground and rock textures from [Poly Haven](https://polyhaven.com), CC0.
-- Swiss heights, aerial photos and maps: Source: [Federal Office of Topography swisstopo](https://www.swisstopo.admin.ch/en/free-geodata-ogd).
+- Swiss heights, aerial photos and maps (among them swissALTI3D, swissALTIRegio, swissSURFACE3D Raster and SWISSIMAGE): Source: [Federal Office of Topography swisstopo](https://www.swisstopo.admin.ch/en/free-geodata-ogd).
+- Which woods bear leaves and which needles: Waldmischungsgrad of the Swiss National Forest Inventory (Landesforstinventar LFI), Source: Federal Office for the Environment FOEN (BAFU) and Swiss Federal Research Institute WSL, from [opendata.swiss](https://opendata.swiss).
 - Everest heights: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Colours: contains modified Copernicus Sentinel data 2024.
 - Mauna Kea heights and photo: U.S. Geological Survey (3DEP, The National Map), public domain.
-- Distant ground of the other real places: [Sentinel-2 cloudless](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0. Distant heights: [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) by Mapzen/Tilezen and their sources.
+- Distant ground of the Swiss places and Mauna Kea, and gaps in the finer photos: [Sentinel-2 cloudless](https://s2maps.eu), edition of 2016, by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 & 2017), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); colours adapted. Distant heights where the finer country is not loaded: [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) by Mapzen/Tilezen and their sources.

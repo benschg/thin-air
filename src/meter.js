@@ -1,9 +1,9 @@
 // How bright the view is, for the headset, whose picture cannot be read back in time: a few rays are followed over the land, and each asks whether it ends in the sun, in the shade, on snow or in the sky.
-import {clamp,mix,sst,dot,nrm,mad,add,mul} from './math.js';import {CELL,SIZE,FAR,FCELL,FOFF} from './courses.js';
+import {clamp,mix,sst,dot,nrm,mad,add,mul} from './math.js';import {CELL,SIZE,FOFF} from './courses.js';
 const lum=c=>c[0]*.2126+c[1]*.7152+c[2]*.0722,GROUND=[.115,.25,.11,.125],o=[0,0,0];
 export class Meter{
   constructor(land,air,look){this.L=land;this.a=air;this.k=look;this.sun=lum(air.hi);this.sum=Array(27).fill(.6);this.i=0;this.ev=null}
-  h(x,z,shade){const L=this.L,near=x>60&&z>60&&x<SIZE-60&&z<SIZE-60,N=near?L.N:FAR,c=near?L.cell:FCELL,f=near?0:FOFF,i=clamp((x-f)/c|0,0,N-1),j=clamp((z-f)/c|0,0,N-1);return(near?shade?L.S:L.H:shade?L.Sf:L.F)[j*N+i]}
+  h(x,z,shade){const L=this.L,near=x>60&&z>60&&x<SIZE-60&&z<SIZE-60,N=near?L.N:L.FN,c=near?L.cell:L.Fc,f=near?0:FOFF,i=clamp((x-f)/c|0,0,N-1),j=clamp((z-f)/c|0,0,N-1);return(near?shade?L.S:L.H:shade?L.Sf:L.F)[j*N+i]}
   // one ray: what comes back along it
   ray(p,d){const L=this.L;let t=3,y=0,hit=false;while(t<16000){const x=p[0]+d[0]*t,z=p[2]+d[2]*t;y=p[1]+d[1]*t;if(y<L.c.water){hit=true;break}if(y<this.h(x,z)){hit=true;break}if(y>8800&&d[1]>0)break;t*=1.09}const s=lum(this.a.at(d[0],Math.max(d[1],.02),d[2],o));if(!hit)return s*1.35+(d[1]>.05?.18:0)+4*sst(.93,1,dot(d,L.sun));
     const x=p[0]+d[0]*t,z=p[2]+d[2]*t,e=6,g=nrm([this.h(x-e,z)-this.h(x+e,z),2*e+2*CELL,this.h(x,z-e)-this.h(x,z+e)]),lit=y+6>this.h(x,z,true)?1:0,M=1048576;let a=GROUND[this.k.kind];if(y>this.k.snow)a=mix(a,.8,sst(.55,.7,g[1])*sst(0,250,y-this.k.snow));else if(this.k.kind===3&&x>0&&z>0&&x<SIZE&&z<SIZE)a=mix(a,.75,L.cover[M+(z/6|0)*1024+(x/6|0)]/255);if(y<=L.c.water+1)return s*.5;
