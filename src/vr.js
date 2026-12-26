@@ -116,7 +116,7 @@ export class VR{
   hang(){const r=this.run;return add(xfv(r.body.model([0,0,0]),[0,.10,-.86]),r.me.p)}
   // everything there is to see, relative to the head
   scene(cam){const r=this.run,stand=/ready|pick/.test(this.state==='menu'?this.from:this.state),inside=this.view==='in'&&r.phase!=='crash'||stand,b=r.body,M=b.model([0,0,0]),c=cam.c,rel=(q,p)=>q.bones(sub(p,c));let at=r.me.p;if(inside)at=sub(this.E,xfv(M,stand||r.phase==='canopy'?[0,-.02,-.84]:HEAD));const me={bones:rel(b,at),flutter:stand?.15:b.flut,air:b.air??1,t:r.t+this.T*.2,open:r.canopy,up:r.cUp||[0,1,0],fwd:r.cFwd||[0,0,-1],who:0,look:r.dress.look,parts:r.dress.parts},pilots=[me];if(!stand&&!r.mate.gone)pilots.push({bones:rel(r.mateBody,r.mate.p),flutter:r.mateBody.flut,air:1,t:r.t+9,who:1});
-    r.puffs.pack({c,F:cam.F},r.me.v,1/60,r.phase==='fly'&&!stand?.8:.15);return{pilots,puffs:r.puffs.out,np:stand?0:r.puffs.n,me:at,inside,agl:stand?2:r.near.under}}
+    r.puffs.pack({c,F:cam.F},r.me.v,1/60,r.phase==='fly'&&!stand?.8:.15);return{pilots,puffs:r.puffs.out,np:stand?0:r.puffs.n,me:at,wet:r.puffs.wet,inside,agl:stand?2:r.near.under}}
   // ---------- what is written in the air
   // the menu is short: what one wants most stands first, places and settings have a page each
   turnTo(page){if(this.page==='suits')suitsLeft(this);this.page=page;this.row=page==='places'?COURSES.indexOf(this.c):0;this.fresh=true}

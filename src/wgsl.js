@@ -238,7 +238,7 @@ fn crowns(p:vec2f,s:f32)->vec4f{let q=p/s;let i=vec2i(floor(q));let f=q-floor(q)
    // wind has combed it
    let u=vec2f(dot(p.xz,vec2f(.8,.6)),dot(p.xz,vec2f(-.6,.8)));let w1=textureSampleLevel(tZ,sW,u/vec2f(9.,46.),clamp(log2(foot*30.),0.,8.)).rg-.5;let sa=vec3f(.86,.885,.93)*(.93+.10*z2.g);alb=mix(alb,sa,sn);pn=mix(pn,vec3f(s1.n.x*.45+s2.n.x*.5+w1.x*.55,0.,-(s1.n.y*.45+s2.n.y*.5)+w1.y*.35),sn);n=normalize(mix(n,n0,sn*.65));wrap=sn*.30;rough=mix(rough,.55,sn);thin*=1.-sn;ao=mix(ao,min(1.,ao*1.15),sn);}}
  // the wet edge of the sea
- if(F.misc.z>-1000.){let w=smoothstep(F.misc.z+7.,F.misc.z+1.5,p.y+z2.r*4.);alb*=1.-.62*w;rough=mix(rough,.35,w);}
+ if(F.misc.z>-1000.){let e=select(1.25,1.9,F.misc.y<2.5);let w=smoothstep(F.misc.z+e,F.misc.z+e*.35,p.y+z2.r*e*.6);alb*=1.-.55*w;rough=mix(rough,.35,w);}
  n=normalize(n+pn*mix(.85,.55,vf)*(1.-stand));
  let nl=dot(n,F.sun.xyz);var sh=shLand(p+n0*1.2);if(sh>0.&&d<420.){sh*=shMap(i.rel,n0,i.p.xy);}sh*=smoothstep(-.10,.12,dot(n0,F.sun.xyz)+.06)*rsh;
  let Es=sunC(p.y);var L=alb*(Es*sh*max((nl+wrap)/(1.+wrap),0.)/PI+ambient(n)*mix(ao,1.,.06));
@@ -277,14 +277,6 @@ fn ranges(d:vec3f,c0:vec3f)->vec3f{if(d.y>.085){return c0;}var c=c0;let a=atan2(
 @fragment fn fs(i:V)->Out{let d=normalize(i.d);var c=clouds(d,skyL(d),i.p.xy);if(F.sun.w>0.){c=ranges(d,c);}let k=dot(d,F.sun.xyz);if(d.y>-.02){let e=acos(clamp(k,-1.,1.))/.00465;c+=sunC(F.cam.y)*(420.*smoothstep(1.35,.9,e)+3.2*exp(-e*.16));}
  let pp=F.vpP*vec4f(d,0.);let cp=F.vpN*vec4f(d,0.);return Out(vec4f(c,1.),vel(cp,pp));}
 struct W{@builtin(position) p:vec4f,@location(0) rel:vec3f,@location(1) cp:vec4f,@location(2) pp:vec4f};
-@vertex fn vsW(@builtin(vertex_index) i:u32)->W{// rings round the camera, wider and wider
- let t=i/6u;let ring=t/48u;let a=t%48u;let k=array<vec2u,6>(vec2u(0,0),vec2u(1,0),vec2u(1,1),vec2u(0,0),vec2u(1,1),vec2u(0,1))[i%6u];let r=select(12.*pow(1.42,f32(ring+k.x)),0.,ring+k.x==0u);let q=f32(a+k.y)*6.2831853/48.;let g=F.cam.xz+vec2f(cos(q),sin(q))*r;var o:W;o.rel=vec3f(g.x,F.misc.z,g.y)-F.cam.xyz;o.p=F.vp*vec4f(o.rel,1.);o.cp=F.vpN*vec4f(o.rel,1.);o.pp=F.vpP*vec4f(o.rel+F.dcam.xyz,1.);return o;}
-@fragment fn fsW(i:W)->Out{let p=i.rel+F.cam.xyz;if(F.misc.y>2.5){let e=abs(p.xz-SIZE*.5);if(max(e.x,e.y)>40960.*.5-30.){discard;}}let d=length(i.rel);let v=-i.rel/d;let h=lay(p.xz);let deep=F.misc.z-h.x;var g=vec2f(0.);let t=F.cam.w;let foot=max(length(dpdx(p.xz)),length(dpdy(p.xz)));var lost=0.;
- for(var k=0;k<4;k++){let s=array<f32,4>(190.,71.,23.,7.5)[k];let q=array<vec2f,4>(vec2f(.8,.6),vec2f(-.5,.87),vec2f(.95,-.3),vec2f(-.2,-.98))[k];let m=mat2x2f(q.x,q.y,-q.y,q.x);let lv=log2(max(foot*256./s,1.));let n=textureSampleLevel(tDn,sW,m*p.xz/s+q*t*array<f32,4>(.010,.016,.03,.055)[k],5,lv).rg*2.-1.;let a=array<f32,4>(.10,.11,.12,.10)[k];g+=n*a*select(1.,.62,F.misc.y>2.5);lost+=a*a*sat(lv/7.)*select(1.,.4,F.misc.y>2.5);}
- let n=normalize(vec3f(g.x,1.,g.y));let r=reflect(-v,n);let fr=.02+.98*pow(1.-sat(dot(n,v)),5.);var c=skyL(normalize(vec3f(r.x,max(r.y,.015),r.z)));let sh=shLand(vec3f(p.x,p.y+1.,p.z));let Es=sunC(p.y);
- // the walls stand on their heads in it
- let w2=lay(p.xz+r.xz*380.).x;let up=smoothstep(-60.,60.,w2-(p.y+r.y*380.));c=mix(c,ambient(vec3f(0.,1.,0.))*vec3f(.10,.105,.11),up*.85);
- var L=mix(vec3f(.010,.034,.042)*(amb[7].rgb*2.2+Es*F.sun.y*.35*sh),c,fr);L+=Es*sh*ggx(n,v,F.sun.xyz,sqrt(.018+lost*1.6),.02);let fo=smoothstep(3.6,.2,deep+textureSampleLevel(tZ,sW,p.xz/19.+t*.01,0.).r*3.2);L=mix(L,vec3f(.75)*(Es*sh*F.sun.y/PI+amb[2].rgb),fo*select(.7,.06,F.misc.y>2.5));return Out(vec4f(L,1.),vel(i.cp,i.pp));}
 // a sea of clouds, seen from above: a flat sheet at their tops, and every ray looks for itself how deep it falls between them
 override DK:f32=0.;
 @vertex fn vsD(@builtin(vertex_index) i:u32)->W{let t=i/6u;let ring=t/48u;let a=t%48u;let k=array<vec2u,6>(vec2u(0,0),vec2u(1,0),vec2u(1,1),vec2u(0,0),vec2u(1,1),vec2u(0,1))[i%6u];let r=select(12.*pow(1.42,f32(ring+k.x)),0.,ring+k.x==0u);let q=f32(a+k.y)*6.2831853/48.;let g=F.cam.xz+vec2f(cos(q),sin(q))*r;var o:W;o.rel=vec3f(g.x,DK+330.,g.y)-F.cam.xyz;o.p=F.vp*vec4f(o.rel,1.);o.cp=F.vpN*vec4f(o.rel,1.);o.pp=F.vpP*vec4f(o.rel+F.dcam.xyz,1.);return o;}

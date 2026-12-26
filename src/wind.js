@@ -8,7 +8,7 @@ import {SIZE,FSIZE,FOFF} from './courses.js';import {clamp,mix,sst,rng} from './
 const N=256,D=48,OFF=(SIZE-N*D)/2,M=160,I0=(N-M)/2,X0=OFF+I0*D,NZ=24,TOP=2400,KA=4.2,EK=Math.exp(KA)-1;   // the square it is worked out on (12 km), the part that is kept (7.7 km), and its levels above the ground
 const zOf=k=>TOP*(Math.exp(KA*k/(NZ-1))-1)/EK,kOf=z=>Math.log(1+z/TOP*EK)/KA*(NZ-1);
 // the wind above the crests: where it comes from and how fast, m/s. the one thing that is assumed and not worked out: a quiet day with the usual direction
-const BLOWS={churfirsten:[210,3.5],eiger:[310,3],lauterbrunnen:[290,5],matterhorn:[265,6],everest:[275,7],maunakea:[75,6.5],ridge:[230,5],rift:[200,3.5],fjord:[300,7]};
+export const BLOWS={churfirsten:[210,3.5],eiger:[310,3],lauterbrunnen:[290,5],matterhorn:[265,6],everest:[275,7],maunakea:[75,6.5],ridge:[230,5],rift:[200,3.5],fjord:[300,7]};
 // ---------- what the air is made from: small maps of the land. on the thread that has the land
 export const gather=L=>{const n=N*N,H=new Float32Array(n),S=new Float32Array(n),G=new Float32Array(n),K=[0,1,2,3].map(()=>new Float32Array(n)),C=new Float32Array(n),[sx,sy,sz]=L.sun,look=LOOK[L.c.name],real=look.kind===3,desert=look.kind===1,wet=L.c.water,cv=L.cover,A=1048576;
   // sun: how much light falls on a square metre as seen from above. zero in the shade

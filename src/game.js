@@ -110,5 +110,5 @@ export class Run{
   // everything the renderer needs for this picture
   view(dt){const c=this.cam,rel=(b,p)=>b.bones(sub(p,c.c)),me=rel(this.body,this.me.p),mt=rel(this.mateBody,this.mate.p),pil=[{bones:me,old:this.old[0],flutter:this.body.flut,air:this.body.air??1,t:this.t,open:this.canopy,up:this.cUp,fwd:this.cFwd,look:this.dress.look,parts:this.dress.parts}];if(!this.mate.gone)pil.push({bones:mt,old:this.old[1],flutter:this.mateBody.flut,air:1,t:this.t+9});this.old=[me,mt];
     const d=sub(this.me.p,c.c),z=dot(d,c.F),h=Math.tan(c.fov*Math.PI/360),asp=innerWidth/innerHeight,foc=this.camK===1?[.5,.5]:[.5+dot(d,c.R)/z/h*.5,.5-dot(d,c.U)/z/h*asp*.5];
-    this.puffs.pack(c,c.v,1/70,this.phase==='canopy'?.25:1);return{pilots:this.camK===1&&this.phase==='fly'?pil:pil,puffs:this.puffs.out,np:this.puffs.n,me:this.me.p,rush:this.rush,veil:clamp(this.veil,0,1),focus:foc,agl:this.near.under,blur:this.phase==='crash'?.22:1}}
+    this.puffs.pack(c,c.v,1/70,this.phase==='canopy'?.25:1);return{pilots:this.camK===1&&this.phase==='fly'?pil:pil,puffs:this.puffs.out,np:this.puffs.n,me:this.me.p,wet:this.puffs.wet,rush:this.rush,veil:clamp(this.veil,0,1),focus:foc,agl:this.near.under,blur:this.phase==='crash'?.22:1}}
 }

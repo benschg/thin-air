@@ -77,7 +77,7 @@ float bumpAmp(float ny){return ROUGH*(.18+1.9*(1.-smoothstep(.52,.82,ny)));}
 vec4 bump4(vec3 p,float ny){vec4 a=vnd(p/13.),b=vnd(vec3(p.x/5.3+7.,p.y/5.3,p.z/5.3));return bumpAmp(ny)*vec4((a.x*.62+b.x*.38-.5)*2.,(a.yzw*.62/13.+b.yzw*.38/5.3)*2.);}
 `;
 // what grows where, as in the flat version
-const GROW=`
+export const GROW=`
 vec3 photo(vec2 p,float l){float w=rim(p);vec3 o=vec3(0.);if(w>0.)o+=w*textureLod(tP,(p/1.5+1.)/4096.,l+PB).rgb;
 #if RINGED
  if(w<1.)o+=(1.-w)*photoF(p,vec2(1.5*exp2(l),0.),vec2(0.,1.5*exp2(l)));
@@ -176,7 +176,7 @@ void main(){p=rel+cam.xyz;float d=length(rel);vec3 v=-rel/d;dx=dFdx(rel);dy=dFdy
  if(snow()){vec4 z3=texture(tZ,p.xz/2300.);float ln=misc.y+(z3.r-.5)*520.+(zz.r-.5)*240.,hold=ny+(z2.r-.5)*.17+(zz.b-.5)*.13+s.z*.16-dot(n0.xz,sun.xz)*.10+rn.y*.10,sn=smoothstep(ln-150.,ln+230.,p.y+(mix(.5,cv.g,inn)-.5)*300.)*smoothstep(.565,.665,hold);
   if(sn>0.){vec2 u=vec2(dot(p.xz,vec2(.8,.6)),dot(p.xz,vec2(-.6,.8)));vec2 w1=texture(tZ,u/vec2(9.,46.)).rg-.5,m=textureGrad(tDn,vec3(p.xz/7.,5.),dx.xz/7.,dy.xz/7.).rg*2.-1.;alb=mix(alb,vec3(.86,.885,.93)*(.93+.10*z2.g),sn);pn=mix(pn,vec3(m.x*.6+w1.x*.55,0.,-m.y*.6+w1.y*.35),sn);n=normalize(mix(n,n0,sn*.65));wrap_=sn*.30;ro=mix(ro,.55,sn);thin*=1.-sn;}}
 #endif
- if(misc.x>-1000.){float q=smoothstep(misc.x+7.,misc.x+1.5,p.y+z2.r*4.);alb*=1.-.62*q;}
+ if(misc.x>-1000.){float e=KIND==2?1.9:1.25,q=smoothstep(misc.x+e,misc.x+e*.35,p.y+z2.r*e*.6);alb*=1.-.55*q;}
  n=normalize(n+pn*.8);float nl=dot(n,sun.xyz),sh=smoothstep(-2.5,4.5,s.x)*smoothstep(-.10,.12,dot(n0,sun.xyz)+.06);
  if(sh>0.&&w>0.){sh*=1.-w*texture(tTs,p.xz/SIZE).r*.94;if(me.w>0.){vec3 q=rel-me.xyz;float t=-dot(q,sun.xyz);vec2 u=vec2(dot(q,SX.xyz),dot(q,SY.xyz))/1.7*.5+.5;if(t>0.&&t<160.&&all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.))))sh*=1.-textureLod(tMe,u,clamp(log2(t*.0093*75.),0.,6.)).r;}}
  vec3 Es=sunC(p.y),L=alb*(Es*sh*max((nl+wrap_)/(1.+wrap_),0.)/PI+ambient(n)*ao);L+=alb*Es*sh*thin*.24*pow(sat(dot(-v,sun.xyz)*.5+.5),3.)*vec3(1.2,1.05,.4);L+=alb*Es*tint.rgb*.030*(1.-sh)*ao*sat(.6-dot(n,sun.xyz));
@@ -197,10 +197,6 @@ void main(){vec3 d=normalize(Z+X*q.x+Y*q.y);vec3 c=sky(d);if(d.y>.012){float co=
 export const SKY={vs:`uniform mat4 iv;out vec3 dir;void main(){vec2 q=vec2(float(gl_VertexID&1)*4.-1.,float(gl_VertexID>>1)*4.-1.);gl_Position=vec4(q,1.,1.);vec4 a=iv*vec4(q,1.,1.),b=iv*vec4(q,-1.,1.);dir=a.xyz/a.w-b.xyz/b.w;}`,fs:`in vec3 dir;out vec4 o;
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
 void main(){vec3 d=normalize(dir);vec3 c=textureLod(tSky,d,0.).rgb;float k=dot(d,sun.xyz);float e=acos(clamp(k,-1.,1.))/.00465;if(e<60.)c+=sunC(cam.y)*(42.*smoothstep(1.6,.8,e)+2.2*exp(-e*.16));vec4 A=air(d*26000.,.8);float f=smoothstep(.10,-.02,d.y);c=mix(c,A.rgb+c*A.a,f*.55);o=vec4(tone(c)+(ign(gl_FragCoord.xy)-.5)/255.,1.);}`};
-export const SEA={vs:GROUND+`out vec3 rel;out vec2 s;void main(){int t=gl_VertexID/6,ring=t/48,a=t%48,e=gl_VertexID%6;ivec2 k=e==0||e==3?ivec2(0):e==1?ivec2(1,0):e==5?ivec2(0,1):ivec2(1);float r=ring+k.x==0?0.:12.*pow(1.42,float(ring+k.x)),q=float(a+k.y)*6.2831853/48.;vec2 g=cam.xz+vec2(cos(q),sin(q))*r;rel=vec3(g.x,misc.x,g.y)-cam.xyz;s=vec2(way(rel),0.);gl_Position=vp*vec4(rel,1.);}`,fs:GROUND+`in vec3 rel;in vec2 s;out vec4 o;
-void main(){vec3 p=rel+cam.xyz;float d=length(rel);vec3 v=-rel/d;vec2 h=lay(p.xz);float deep=misc.x-h.x,t=cam.w,calm=KIND==3?.62:1.;vec2 g=(texture(tDn,vec3(mat2(.8,.6,-.6,.8)*p.xz/71.+t*vec2(-.008,.014),5.)).rg*2.-1.)*.15+(texture(tDn,vec3(mat2(.95,-.3,.3,.95)*p.xz/17.+t*vec2(.036,-.01),5.)).rg*2.-1.)*.13+(texture(tDn,vec3(p.xz/190.,5.)).rg*2.-1.)*.1;g*=calm;
- vec3 n=normalize(vec3(g.x,1.,g.y)),r=reflect(-v,n);float fr=.02+.98*pow(1.-sat(dot(n,v)),5.),sh=smoothstep(-2.5,4.5,p.y+1.-h.y);vec3 c=skyL(normalize(vec3(r.x,max(r.y,.015),r.z))),Es=sunC(p.y);float w2=lay(p.xz+r.xz*380.).x;c=mix(c,amb[2].rgb*vec3(.10,.105,.11),smoothstep(-60.,60.,w2-(p.y+r.y*380.))*.85);
- vec3 L=mix(vec3(.010,.034,.042)*(amb[2].rgb*2.2+Es*sun.y*.35*sh),c,fr);vec3 hv=normalize(v+sun.xyz);float ro=.16+.25*smoothstep(50.,3000.,d),a=ro*ro,nh=sat(dot(n,hv)),k=nh*nh*(a*a-1.)+1.;L+=Es*sh*a*a/(PI*k*k)*.25*(.02+.98*pow(1.-sat(dot(hv,v)),5.));float fo=smoothstep(3.6,.2,deep+texture(tZ,p.xz/19.+t*.01).r*3.2);L=mix(L,vec3(.75)*(Es*sh*sun.y/PI+amb[2].rgb),fo*(KIND==3?.06:.7));vec4 A=air(rel,s.x);o=vec4(tone(L*A.a+A.rgb),1.);}`};
 // a sea of clouds, seen from above: a flat sheet at their tops, and every ray looks for itself how deep it falls between them
 export const DECK={vs:`uniform float DK;out vec3 rel;void main(){int t=gl_VertexID/6,ring=t/48,a=t%48,e=gl_VertexID%6;ivec2 k=e==0||e==3?ivec2(0):e==1?ivec2(1,0):e==5?ivec2(0,1):ivec2(1);float r=ring+k.x==0?0.:12.*pow(1.42,float(ring+k.x)),q=float(a+k.y)*6.2831853/48.;vec2 g=cam.xz+vec2(cos(q),sin(q))*r;rel=vec3(g.x,DK+330.,g.y)-cam.xyz;gl_Position=vp*vec4(rel,1.);}`,fs:GROUND+`in vec3 rel;out vec4 o;
 float puffy(vec2 p,float l){vec2 q=p+vec2(cam.w*3.,cam.w);float a=textureLod(tZ,q/14000.,max(l-6.5,0.)).r,b=textureLod(tZ,q/5200.+.31,max(l-5.,0.)).g,c=textureLod(tZ,q/1900.+.62,max(l-3.6,0.)).b,d=textureLod(tZ,q/640.+.17,max(l-2.,0.)).r;return smoothstep(.22,.78,a*.36+b*.34+(1.-abs(c*2.-1.))*.17+(1.-abs(d*2.-1.))*.13);}
