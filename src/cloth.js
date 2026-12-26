@@ -1,6 +1,6 @@
 // The canopy once he has landed: a cloth of 377 points that loses its air, comes down, lies over the ground as it is there, and moves a little in the wind until it lies still.
 // Every step moves the points, then puts lengths, lines and ground right, and takes the speed from what came out of it (position based, after Müller and others, 2006). It cannot blow up, and it makes no garbage.
-import {clamp,mix,sst} from './math.js';import {vn3,bump} from './noise.js';import {NU,NV,CELLS,SPAN,CHORD,ROWS,still} from './canopy.js';import {houseField,groundAt,GROUND} from './ragdoll.js';
+import {clamp,mix,sst} from './math.js';import {vn3,bump} from './noise.js';import {NU,NV,CELLS,SPAN,CHORD,ROWS,still} from './canopy.js';import {houseField,groundAt,GROUND} from './ragdoll.js';import {LAID,WORDS} from './laid.js';
 // the ground as it is drawn: the map, the rock that stands out of it, and on the screen (not in the headset) the last small bumps too. see micro() in wgsl.js
 export const drawn={micro:true};
 export const surf=(L,x,z)=>{const h=L.h(x,z),e=1.5,a=(L.h(x-e,z)-L.h(x+e,z))/(2*e),b=(L.h(x,z-e)-L.h(x,z+e))/(2*e),ny=1/Math.hypot(a,1,b);return h+rough(L,x,h,z,ny)/ny};
@@ -19,7 +19,7 @@ export class Cloth{
     // trees and houses that may be in the way
     const x=X[0],z=X[2];this.trees=[];if(!L.bush)for(const o of L.around(x,z)){const T=L.trees;if(Math.hypot(T[o]-x,T[o+2]-z)<15)this.trees.push(o)}this.homes=[];const H=L.houses;for(let o=0;o<H.length;o+=6)if(Math.abs(H[o]-x)<34&&Math.abs(H[o+1]-z)<34)this.homes.push(o);for(let k=0;k<N;k++)this.feel(k)}
   // the ground under a point, as a flat piece of it
-  feel(k){const L=this.L,X=this.X,x=X[k*3],z=X[k*3+2],o=k*4,e=.6,h=surf(L,x,z);this.H[o]=h+this.soft[k];this.H[o+1]=(surf_(L,x+e,z)-surf_(L,x-e,z))/(2*e);this.H[o+2]=(surf_(L,x,z+e)-surf_(L,x,z-e))/(2*e);this.H[o+3]=0;this.at[k*2]=x;this.at[k*2+1]=z;if(this.turn<2||(k&7)===0){const ny=1/Math.hypot(this.H[o+1],1,this.H[o+2]);const g=h<L.c.water?'water':groundAt(L,x,h,z,ny);this.mu[k]=g==='water'?.3:(GROUND[g]||GROUND.grass).mu;/* it lies on the blades, not between them */this.soft[k]=g==='grass'?.11:0;this.H[o]=h+this.soft[k]}}
+  feel(k){const L=this.L,X=this.X,x=X[k*3],z=X[k*3+2],o=k*4,e=.6,h=surf(L,x,z);this.H[o]=h+this.soft[k];this.H[o+1]=(surf_(L,x+e,z)-surf_(L,x-e,z))/(2*e);this.H[o+2]=(surf_(L,x,z+e)-surf_(L,x,z-e))/(2*e);this.H[o+3]=0;this.at[k*2]=x;this.at[k*2+1]=z;if(this.turn<2||(k&7)===0){const ny=1/Math.hypot(this.H[o+1],1,this.H[o+2]);const g=h<L.c.water?'water':groundAt(L,x,h,z,ny);this.mu[k]=g==='water'?.3:(GROUND[g]||GROUND.grass).mu;/* it lies on the blades, not between them */this.soft[k]=g==='grass'?.05:0;this.H[o]=h+this.soft[k]}}
   step(dt){this.over+=dt;let n=0;while(this.over>=STEP-1e-9){this.over-=STEP;if(++n>6){this.over=0;break}if(!this.asleep)this.small(STEP)}}
   small(h){const{X,O,V,H,at,n:M,f,low,L}=this,W=this.wind,t=this.t+=h,sea=L.c.water,{A,B,R,K}=net;this.turn++;
     // a few points a step look at the ground again, the others go by what they know
@@ -55,6 +55,10 @@ export class Cloth{
       for(const a of this.trees){const T=L.trees,s=T[a+3],y=X[o+1]-T[a+1],h=17*s;if(y<.8||y>h)continue;const x=X[o]-T[a],z=X[o+2]-T[a+2],d=Math.hypot(x,z)||1e-6,r=(this.thick||.16)*h*(1-y/h);if(d<r){const m=Math.min(.03,(r-d)*.2)/d;X[o]+=x*m;X[o+2]+=z*m;X[o+1]+=(this.O[o+1]-X[o+1])*.75}}
       if(last)for(const a of this.homes){const q=houseField(L,a,X[o],X[o+1],X[o+2]);if(q[0]<.03&&q[0]>-1.2){const m=.03-q[0];X[o]+=q[1][0]*m;X[o+1]+=q[1][1]*m;X[o+2]+=q[1][2]*m}}
       const g=H[k*4]+(X[o]-at[k*2])*H[k*4+1]+(X[o+2]-at[k*2+1])*H[k*4+2],y=Math.max(g+.02,sea>g?sea+.02+.025*Math.sin(X[o]*1.3+this.t*1.6)*Math.sin(X[o+2]*1.1-this.t*1.3):-1e9);low[k]=X[o+1]<=y+.03?1:0;if(X[o+1]<y)X[o+1]=y}}
+  // which squares of the ground it covers, for the grass (laid.js). whatever hangs higher than a blade does not count
+  laid(){if(this.onGround<.03)return null;const o=this.map||=new Float32Array(WORDS),b=this.bits||=new Uint32Array(o.buffer,16),X=this.X,H=this.H,w=.20;if(this.asleep&&o[3])return o;let x=0,z=0;for(let k=0;k<N;k+=6){x+=X[k*3];z+=X[k*3+2]}const n=Math.ceil(N/6),x0=Math.round((x/n)/w-LAID/2)*w,z0=Math.round((z/n)/w-LAID/2)*w;o[0]=x0;o[1]=z0;o[2]=w;o[3]=1;b.fill(0);
+    const dot=(x,z)=>{const a=(x-x0)/w|0,c=(z-z0)/w|0;if(a>=0&&c>=0&&a<LAID&&c<LAID){const i=c*LAID+a;b[i>>5]|=1<<(i&31)}};
+    for(let i=0;i<NU-1;i++)for(let j=0;j<NV-1;j++){const a=id(i,j),c=id(i+1,j),d=id(i,j+1),e=id(i+1,j+1);if(Math.min(X[a*3+1]-H[a*4],X[e*3+1]-H[e*4])>.42)continue;for(const u of[0,.5,1])for(const v of[0,.5,1]){const p=(1-u)*(1-v),q=u*(1-v),r=(1-u)*v,s=u*v;dot(X[a*3]*p+X[c*3]*q+X[d*3]*r+X[e*3]*s,X[a*3+2]*p+X[c*3+2]*q+X[d*3+2]*r+X[e*3+2]*s)}}return o}
   // its middle, for whoever wants to look at it
   mid(o=[0,0,0]){const X=this.X;o[0]=o[1]=o[2]=0;for(let k=0;k<N;k+=7)for(let c=0;c<3;c++)o[c]+=X[k*3+c];const n=Math.ceil(N/7);o[0]/=n;o[1]/=n;o[2]/=n;return o}
 }

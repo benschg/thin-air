@@ -83,6 +83,8 @@ If the headset cannot keep up, the game draws fewer trees and then fewer dots by
 
 The orange band in the air is the line, down to the cross. It bends towards you when you drift off, and L puts it away. Past the finish the sign says when to pull: "Fly on" while the cross is still out of reach, then "Pull". At 46 m the reserve opens by itself. Flying low is also faster, because the air carries better close to the ground. Glancing touches cost speed, steep ones end the run.
 
+**Under the parachute.** It flies about 38 km/h and gets 2.3 m far for every metre down. Bank turns it, dive brings it down faster, flare pulls both brakes. For a soft landing, flare all the way from about 4 m over the ground, not earlier: held too long, the parachute stalls and drops. How you come down depends on speed, sinking and the ground: standing, running it out, sliding, rolling, into the water, into a tree, or badly. On the ground the space bar skips to the result.
+
 **The lines.** Every mountain has two or three ways down. Before you jump, a model of the mountain shows them all, with the height of the line over the ground, how hard it is and how long Juno takes. Pick one with ↑ ↓, its number or a click, turn the mountain with the mouse, and jump with the space bar.
 
 | | Line | Length | Down | |
@@ -142,6 +144,10 @@ Plain JavaScript modules and shaders. No libraries, no build step.
 | `src/trees.js`, `src/things.js`, `src/works.js` | Trees, stones, arches, houses, telescopes, helicopter |
 | `src/pilot.js`, `src/suit.js`, `src/pose.js` | The pilot: steps of detail, cloth and gear (one source for both kinds of picture), poses |
 | `src/suits.js`, `src/wardrobe.js`, `src/suitpage.js` | The table of suits with their goals; the page to choose one, on the screen and in the headset |
+| `src/canopy.js`, `src/chute.js` | The parachute: how it opens and flies, with its numbers; how it is drawn |
+| `src/landing.js`, `src/rig.js` | From the pull to the last step: which way somebody lands, and where hands and feet go |
+| `src/cloth.js`, `src/laid.js` | The parachute as a cloth on the ground, and the grass it presses flat |
+| `src/landcam.js` | The camera from the pull to the end sign |
 | `src/puffs.js`, `src/sound.js` | Smoke, synthesized sound |
 | `src/math.js`, `src/noise.js` | Small helpers |
 

@@ -13,7 +13,7 @@ export const todo=(r,h)=>{const q=r.land.spot,p=r.me.p,v=r.me.v;if(r.may||!q)ret
 // how long he may go on, and what the pull is worth. the lower the better, but he still has to get to the place
 export const late=r=>{const[x,,z]=r.me.p;return r.t>r.doneT+FREE||Math.min(x,z,6144-x,6144-z)<300};
 export const pulled=(r,h,auto,line)=>{const had=r.t-r.doneT;if(auto){if(had<2.5)return['The reserve opened','just in time'];r.late=true;return['The reserve fired','a little too long']}const p=give(r,'extra',Math.round(sst(260,line,h)*PULLS/10)*10);if(p>0)r.did.push(`pulled at ${Math.round(h)} m`);return[`Pulled at ${Math.round(h)} m`,p>PULLS*.6?`ice in your veins, ${num(p)}`:p?num(p):'safe and sound']};
-// ---------- the landing itself, once: r.touch says where and how (see hanging() in game.js)
+// ---------- the landing itself, once: r.touch says where and how (see touch() in landing.js)
 export const judge=r=>{const t=r.touch,L=r.land,q=L.spot,p=t.p,d=q?Math.hypot(p[0]-q[0],p[2]-q[2]):0,T=L.tree([p[0],p[1]+2,p[2]]),faults=[];let cost=0,where='';
   // the ground he lands on: only the worst of it counts. beside a raft he gets wet, but half of the points stay
   if(t.how==='splash'){where='in the water';cost=L.raft&&d<REACH?SWIM:WET}else if(houseAt(L,[p[0],p[1]+.5,p[2]],4).d<1.2){where='on a house';cost=ROOF}else if(t.how==='tree'||T.t&&!L.bush&&T.t.r<4){where=t.how==='tree'?'in a tree':'among the trees';cost=WOOD}

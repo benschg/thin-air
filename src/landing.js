@@ -34,7 +34,7 @@ class Feet{
   // c: where the hips are over the ground, v: how fast they go, yaw: where he looks, steep: how fast the ground falls away before him (the foot behind him has to come up sooner). on: a foot has come down
   step(dt,c,v,yaw,wide,steep,on){this.t+=dt;const sp=Math.hypot(v[0],v[1]),D=way(yaw),R=[-D[2],0,D[0]],run=sst(1.2,5.5,sp),want=(i,t)=>{const s=(i?-1:1)*mix(wide,.085,run);return[c[0]+R[0]*s+v[0]*t,c[2]+R[2]*s+v[1]*t]};
     const air=this.F.find(f=>f.s>=0);let worst=-1,far=0;this.F.forEach((f,i)=>{if(f.s>=0)return;const w=want(i,0),e=Math.hypot(f.p[0]-w[0],f.p[2]-w[1])+Math.abs(wrap(f.yaw-yaw))*.22;if(e>far){far=e;worst=i}});
-    const gap=mix(.40,.20,run),ok=!air||run>.35&&air.s>.55&&this.t-this.last>gap;if(worst>=0&&(ok&&far>mix(.15,.24,run)+(this.t-this.last<.12&&sp<1?.2:0)||far>mix(.42,.62,run)*(1-.9*steep))){const f=this.F[worst];f.s=0;f.T=mix(.36,.26,run);f.from=[...f.p];f.y0=f.yaw;f.lift=.07+.05*Math.min(sp,5);this.last=this.t;this.n++}
+    const gap=mix(.40,.20,run),ok=!air||run>.35&&air.s>.55&&this.t-this.last>gap;if(worst>=0&&(ok&&far>mix(.15,.24,run)+(this.t-this.last<.12&&sp<1?.2:0)||far>mix(.42,.62,run)*(1-.9*steep)||sp>2&&far>.08&&c[1]-this.F[worst].p[1]<.72)){const f=this.F[worst];f.s=0;f.T=mix(.36,.26,run);f.from=[...f.p];f.y0=f.yaw;f.lift=.07+.05*Math.min(sp,5);this.last=this.t;this.n++}
     this.F.forEach((f,i)=>{if(f.s<0){f.in=damp(f.in,1,9,dt);return}f.s+=dt/f.T;const left=(1-f.s)*f.T,w=want(i,left*.9+Math.min(mix(.02,.10,run),.30/Math.max(sp,.1)));if(f.s<.86){f.to[0]=w[0];f.to[2]=w[1]}const e=clamp(f.s,0,1),k=e*e*(3-2*e),x=mix(f.from[0],f.to[0],k),z=mix(f.from[2],f.to[2],k);f.yaw=f.y0+wrap(yaw-f.y0)*k;f.p[0]=x;f.p[2]=z;const g=this.ground(x,z);f.p[1]=Math.max(g+f.lift*Math.sin(Math.PI*Math.pow(e,.8)),mix(f.from[1],g,k));f.in*=Math.exp(-14*dt);if(f.s>=1){f.s=-1;f.p[1]=g;f.in=0;on?.(i,sp)}})}
   // the ground he stands on: that of the feet that carry him
   level(){const[a,b]=this.F,g=f=>f.s>=0?this.ground(f.p[0],f.p[2]):f.p[1];return Math.min(g(a),g(b))*.65+Math.max(g(a),g(b))*.35-this.soft*.5*(a.in+b.in)}
@@ -47,6 +47,8 @@ function plunge(P,p,v,k){const sp=Math.hypot(v[0],v[2])||1,dx=v[0]/sp,dz=v[2]/sp
   for(let i=0;i<190;i++){const a=i*2.399963,f=Math.cos(a)*dx+Math.sin(a)*dz,o=any(1.1,2)*(1+.65*Math.max(f,0))*k,u=any(2.4,6.6)*k*(1+.2*f);P.add([p[0]+Math.cos(a)*.34,p[1]+any(0,.12),p[2]+Math.sin(a)*.34],[Math.cos(a)*o+v[0]*.22,u,Math.sin(a)*o+v[2]*.22],{life:any(.5,1.15),size:any(.03,.08),grow:any(.06,.2),c:[.88,.92,.95],a:any(.35,.75),drag:.55,g:-9.8})}
   for(let i=0;i<330;i++){const a=any(0,6.283),f=Math.cos(a)*dx+Math.sin(a)*dz,o=any(.8,3.4)*(1+.6*Math.max(f,0))*k;P.add([p[0]+Math.cos(a)*.3,p[1]+.05,p[2]+Math.sin(a)*.3],[Math.cos(a)*o+v[0]*.25,any(2,7)*k,Math.sin(a)*o+v[2]*.25],{life:any(.6,1.5),size:any(.006,.02),grow:0,c:[.84,.89,.93],a:.95,drag:.35,g:-9.8,k:1})}
   for(let i=0;i<34;i++){const a=any(0,6.283),d=any(.1,1.1)*k;P.add([p[0]+Math.cos(a)*d+v[0]*.10,p[1]+.03,p[2]+Math.sin(a)*d+v[2]*.10],[Math.cos(a)*.35+v[0]*.05,0,Math.sin(a)*.35+v[2]*.05],{life:any(.7,2.2),size:any(.08,.18),grow:any(.10,.22),c:[.70,.78,.80],a:any(.10,.26),drag:.9})}}
+// does the water carry him here? on a flat shore he can stand up to the hips, on a steep one he cannot
+const swims=(L,x,z,wet)=>wet>(L.n(x,z)[1]<.80?.35:1.25);
 export class Under{
   // self: it opened by itself
   constructor(r,self){const f=r.me,b=r.body;this.r=r;this.c=new Canopy(f.v,self);this.c.v=f.v;this.rig=r.rig??=new Rig(r.J);this.mode='hang';this.P=this.rig.read(pose(r.J,b.p));this.bw=[0,0,0];this.leg=[0,0];this.K=new Float32Array(KEYS*4);this.A=new Float32Array(ROOM);this.A0=new Float32Array(ROOM);this.Ko=null;this.pc={p:[...f.p],v:[...f.v],size:.05,flat:0};this.hold=0;this.t=0;this.after=0;this.slack=0;this.go=0;this.spun=0;this.B=null;this.eye=[0,.8,0];this.seed=Math.random()*99;
@@ -81,10 +83,14 @@ export class Under{
     if(t>T.lines){const T_=L.tree(f.p);if(T_.t&&T_.d<.1&&!L.bush&&agl>1.6){if(T_.d<-.25||T_.t.r<.35*T_.t.s+.35)return len(f.v)>14||f.v[1]<-9?this.crash([(f.p[0]-T_.t.x)/T_.t.r,.2,(f.p[2]-T_.t.z)/T_.t.r],'tree'):this.caught(T_.t);for(let i=0;i<3;i++)f.v[i]*=Math.exp(-1.2*dt);if(r.t>r.treeT){r.treeT=r.t+.3;twigs(r.puffs,f.p,f.v,22);r.sound?.('brush')}}
       if(agl<24&&houseAt(L,f.p,4).d<.45)return this.crash([0,1,0],'house')}
     const n=r.near;if(n.d<.7&&n.k!=='water'&&(n.n[1]<.60||n.k==='dome'||n.k==='arch')&&dot(f.v,n.n)<0)return this.crash(n.n,n.k);if(t<T.done-.3&&agl<.75)return this.crash([0,1,0],n.k);if(f.p[0]<120||f.p[2]<120||f.p[0]>6024||f.p[2]>6024)return this.crash([0,1,0],'far');
-    if(agl<3.2){this.solve();let deep=9,o=this.o_||=[0,0,0];const sea=L.c.water;for(const i of[0,1])for(const h of[0,1]){this.rig.foot(i,h,o);const x=o[0]+f.p[0],z=o[2]+f.p[2];deep=Math.min(deep,o[1]+f.p[1]-Math.max(sea,surf(L,x,z)))}if(deep<=0){f.p[1]-=deep;this.touch(n)}}}
+    if(agl<3.2){this.solve();let deep=9,low=9,o=this.o_||=[0,0,0];
+      // where he can stand in the water the feet go through to the bottom, elsewhere the water is what he lands on
+      const sea=L.c.water,swim=swims(L,f.p[0],f.p[2],sea-surf(L,f.p[0],f.p[2]));for(const i of[0,1])for(const h of[0,1]){this.rig.foot(i,h,o);const y=o[1]+f.p[1];low=Math.min(low,y-sea);deep=Math.min(deep,y-(swim?sea:surf(L,o[0]+f.p[0],o[2]+f.p[2])))}
+      if(low<0&&!swim&&deep>.05&&!this.wade){this.wade=true;r.puffs.spray([f.p[0],sea,f.p[2]],f.v,.35);r.sound?.('splash',.3)}if(low<0&&!swim){const m=Math.exp(-dt*1.6);f.v[0]*=m;f.v[2]*=m}
+      if(deep<=0){f.p[1]-=Math.max(deep,-.1);this.touch(n)}}}
   // ---------- contact: how it goes on from here
-  touch(near){const r=this.r,f=r.me,L=r.land,v=f.v,sea=L.c.water,p=f.p,g=surf(L,p[0],p[2]),wet=sea-g,n=wet>0?[0,1,0]:L.n(p[0],p[2]),sn=Math.max(0,-dot(v,n)),flat=mad(v,n,sn),vt=len(flat),sink=-v[1],on=wet>.05?'water':groundAt(L,p[0],g,p[2],n[1]);
-    let how=wet>1.25?sn>13?'crash':'splash':sn>8.6||vt>15||n[1]<.68?'crash':n[1]<.79?sn<3.6&&vt<7.5?'slide':'crash':sn>4.15||vt>11?'roll':sn>2.9||vt>8.2?'slide':sn>2.4||vt>5.6?'run':'stand';
+  touch(near){const r=this.r,f=r.me,L=r.land,v=f.v,sea=L.c.water,p=f.p,g=surf(L,p[0],p[2]),wet=sea-g,swim=swims(L,p[0],p[2],wet),n=swim?[0,1,0]:L.n(p[0],p[2]),sn=Math.max(0,-dot(v,n)),flat=mad(v,n,sn),vt=len(flat),sink=-v[1],on=wet>.05?'water':groundAt(L,p[0],g,p[2],n[1]);
+    let how=swim?sn>13?'crash':'splash':sn>8.6||vt>15||n[1]<.68?'crash':n[1]<.79?sn<3.6&&vt<7.5?'slide':'crash':sn>4.15||vt>11?'roll':sn>2.9||vt>8.2?'slide':sn>2.4||vt>5.6?'run':'stand';
     const flare=sst(4.7,1.1,sn)*(.65+.35*sst(9,4.5,vt));r.touch={p:[...p],v:Math.hypot(v[0],v[2]),sink:Math.max(0,sink),flare,how,on,t:r.t,rest:{stand:5.2,run:5.6,slide:6.4,roll:7.8,splash:5.5,crash:3}[how]};
     if(how==='crash')return this.crash(n,wet>.3?'water':'ground');
     r.landed=true;this.after=0;this.free();this.n=n;this.how=how;this.vel=[flat[0],flat[2]];const hard=sst(1,5.5,sn);r.shake=.25+1.3*hard;if(vt>1)this.yaw=Math.atan2(flat[0],-flat[2]);else this.yaw=this.c.h;const at=[p[0],g,p[2]],col=r.dustOf(on);
@@ -114,12 +120,16 @@ export class Under{
   free(){const r=this.r,f=r.me,c=this.c;c.shape(this.t);const X=new Float64Array(N*3),R=cross(c.fwd,c.up),o=this.root();for(let k=0;k<N;k++)for(let i=0;i<3;i++)X[k*3+i]=o[i]+R[i]*c.G[k*4]+c.up[i]*c.G[k*4+1]-c.fwd[i]*c.G[k*4+2];
     // he slows down, the canopy does not know that yet
     this.keys();this.W=[0,0,0];this.cl=new Cloth(r.land,X,[f.v[0],f.v[1]*.5,f.v[2]],this.link,this.rest,this.brakes,this.tog,this.W);for(let i=0;i<NU;i++)this.cl.f[i]=c.G[(i*NV+4)*4+3]}
+  // trunks and walls are in his way
+  bump(){const r=this.r,p=r.me.p,v=this.vel,L=r.land,off=(x,z,d)=>{p[0]+=x*d;p[2]+=z*d;const e=v[0]*x+v[1]*z;if(e<0){v[0]-=x*e*1.25;v[1]-=z*e*1.25;if(e<-1.5){r.sound?.('thud',clamp(-e*.12,.2,.8));r.shake=Math.max(r.shake,clamp(-e*.2,.3,1.3))}}};
+    if(!L.bush)for(const o of L.around(p[0],p[2])){const T=L.trees,x=p[0]-T[o],z=p[2]-T[o+2],d=Math.hypot(x,z)||.01,w=.13*T[o+3]+.30;if(d<w)off(x/d,z/d,w-d)}
+    if(L.houses.length){const q=houseAt(L,[p[0],p[1]-.3,p[2]],2);if(q.d<.35&&q.n){const l=Math.hypot(q.n[0],q.n[2]);if(l>.5)off(q.n[0]/l,q.n[2]/l,.35-q.d)}}}
   // ---------- on his feet. sink: how fast he still goes down
   stand(sink=0,first=false){const r=this.r,p=r.me.p,o=[0,0,0],F=this.feet=new Feet(r.land,this.soft);this.mode='feet';for(const i of[0,1]){const a=this.rig.ankle(i,this.B);F.set(i,p[0]+a[0],p[2]+a[2],this.yaw)}this.y=F.level();this.h=p[1]-this.y;this.hv=sink;this.st=0;this.halt=first?0:9;this.first=first;F.last=first?-.17:0;/* somebody who comes in fast already runs before he touches: one leg is on its way */const sp=Math.hypot(...this.vel);if(first&&sp>1.6){const q=F.F[this.t*60&1];q.s=.35;q.T=mix(.36,.26,sst(1.2,5.5,sp));q.from=[...q.p];q.from[1]+=.12;q.y0=this.yaw;q.lift=.10}this.face_=this.yaw}
   do_feet(dt,inp){const r=this.r,f=r.me,L=r.land,F=this.feet,v=this.vel;this.st+=dt;this.after+=dt;let sp=Math.hypot(...v);const D=way(this.yaw);
     // he runs it out: gravity helps or hinders, and the lines hold him back a little
     if(sp>0){const n=L.n(f.p[0],f.p[2]),down=(n[0]*v[0]+n[2]*v[1])/Math.max(sp,.1)/n[1],a=clamp((sp>4?3.4:4.3)-down*6.5,1.6,9)*(L.c.water-this.y>.3?1.7:1)*(1+this.soft*3),q=Math.max(0,sp-a*dt);v[0]*=q/sp;v[1]*=q/sp;this.acc=damp(this.acc||0,-a,10,dt);sp=q;if(sp<.3){v[0]=v[1]=sp=0;this.halt=Math.min(this.halt||1e9,this.st)}}else{this.acc=damp(this.acc||0,0,6,dt);this.halt||=this.st}
-    f.p[0]+=v[0]*dt;f.p[2]+=v[1]*dt;const rest=sp===0?this.st-this.halt:-1;
+    f.p[0]+=v[0]*dt;f.p[2]+=v[1]*dt;if(sp>0)this.bump();const rest=sp===0?this.st-this.halt:-1;
     // then he turns round to see what the canopy does. in the headset the player turns himself
     if(rest>.35&&!r.own){const m=this.cl.mid(this.m_||=[0,0,0]),to=Math.atan2(m[0]-f.p[0],-(m[2]-f.p[2]));if(Math.hypot(m[0]-f.p[0],m[2]-f.p[2])>1){const e=wrap(to-this.face_);this.face_+=clamp(e*2.2,-2.4,2.4)*dt*sst(.35,.9,rest)}}else if(sp>.8)this.face_=Math.atan2(v[0],-v[1]);else if(r.own&&inp.look!==undefined&&rest>.3){const e=wrap(inp.look-this.face_);if(Math.abs(e)>.75)this.face_+=(e-Math.sign(e)*.5)*Math.min(1,3*dt)}
     const e=wrap(this.face_-this.yaw);this.yaw+=e*(1-Math.exp(-7*dt));const col=r.dustOf(r.touch.on);
@@ -140,12 +150,12 @@ export class Under{
   plant(){if(this.mode==='rise')return this.plan_;if(this.mode!=='feet')return this.plan_=[];const f=this.r.me,b=this.r.body,X=cross(b.u,mul(b.f,-1)),out=[];this.feet.F.forEach((q,i)=>{const D=way(q.yaw),L=this.r.land,e=.11,h=(surf(L,q.p[0]+D[0]*e*1.4,q.p[2]+D[2]*e*1.4)-surf(L,q.p[0]-D[0]*e*.5,q.p[2]-D[2]*e*.5))/(e*1.9),air=q.s>=0?q.s:-1,tip=air>=0?mix(-.75,.30,sst(.1,.85,air)):0;
       const hip=add(f.p,add(mul(b.f,-ORIGIN),mul(X,(i?-1:1)*.10))),g=q.p[1]-this.soft*q.in,d=nrm([D[0],clamp(h,-.9,.9)*(air>=0?.4:1)+tip,D[2]]),n=nrm(cross(cross(D,UP),d)),N1=n[1]<0?mul(n,-1):n;const knee=nrm(add(D,[X[0]*(i?-.12:.12),.15,X[2]*(i?-.12:.12)]));let a=mad([q.p[0],g,q.p[2]],N1,SOLE),t=d;if(air>=0)a[1]+=Math.max(0,clamp(h,-.9,.9)-d[1])*TOE;
       // the heel comes up before the leg is too short, and before the shin leans further over the foot than an ankle bends
-      if(air<0&&(q.p[0]-hip[0])*D[0]+(q.p[2]-hip[2])*D[2]<.08){const ball=mad([q.p[0],g,q.p[2]],d,TOE);const S=this.rig.S[i],put=w=>{const c=Math.cos(w),s=Math.sin(w);t=nrm(add(mul(d,c),mul(N1,-s)));a=mad(mad(ball,t,-TOE),nrm(add(mul(N1,c),mul(d,s))),SOLE)},fits=()=>{if(len(sub(a,hip))>LEG)return false;const k=between(hip,a,S.lt,S.ls,knee)[0];return dot(t,nrm(sub(a,k)))>-.46};let w=0;while(w<1.2&&!fits())put(w+=.2);if(!fits())put(0);else if(w>0){let lo=w-.2,hi=w;for(let k=0;k<4;k++){const m=(lo+hi)/2;put(m);if(fits())hi=m;else lo=m}put(hi)}}
+      if(air<0&&(q.p[0]-hip[0])*D[0]+(q.p[2]-hip[2])*D[2]<.08){const ball=mad([q.p[0],g,q.p[2]],d,TOE);const S=this.rig.S[i],put=w=>{const c=Math.cos(w),s=Math.sin(w);t=nrm(add(mul(d,c),mul(N1,-s)));a=mad(mad(ball,t,-TOE),nrm(add(mul(N1,c),mul(d,s))),SOLE)},fits=()=>{if(len(sub(a,hip))>LEG)return false;const k=between(hip,a,S.lt,S.ls,knee)[0];return dot(t,nrm(sub(a,k)))>-.46};let w=0;/* never past standing on its toes */const most=1.15+Math.asin(clamp(d[1],-1,0));while(w<most&&!fits())put(w+=.2);if(!fits())put(0);else if(w>0){let lo=w-.2,hi=w;for(let k=0;k<4;k++){const m=(lo+hi)/2;put(m);if(fits())hi=m;else lo=m}put(hi)}}
       out.push({p:sub(a,f.p),k:1,toe:t,knee})});return this.plan_=out}
   // ---------- down on the ground: he slides, or rolls off, and gets up again
   do_floor(dt){const r=this.r,f=r.me,L=r.land,v=this.vel,roll=this.how==='roll';this.after+=dt;this.ft+=dt;let t=this.ft;const D=way(this.yaw),R=[-D[2],0,D[0]],s=this.side,W=q=>add(add(mul(R,q[0]*s),mul(UP,q[1])),mul(D,q[2])),n=L.n(f.p[0],f.p[2]);
     let sp=Math.hypot(...v);const down=[n[0]*9.81*n[1],n[2]*9.81*n[1]],mu=(r.touch.on==='snow'?.30:roll?.52:.46)*9.81;v[0]+=down[0]*dt;v[1]+=down[1]*dt;const s2=Math.hypot(...v),q=Math.max(0,s2-Math.max(mu,(.2+.75*(1-n[1]*n[1])**.5)*9.81*(t>2.5?1.3:1))*dt);if(s2>0){v[0]*=q/s2;v[1]*=q/s2}sp=q;
-    f.p[0]+=v[0]*dt;f.p[2]+=v[1]*dt;
+    f.p[0]+=v[0]*dt;f.p[2]+=v[1]*dt;if(sp>0)this.bump();
     const K=roll?[[0,null],[.13,FALL,[.10,.96,.22],[-.05,.2,-.95]],[.30,FALL,[.62,.70,.34],[.05,.42,-.90]],[.48,FALL,[.93,.16,.34],[-.12,-.35,-.93]],[.70,OVER,[.86,-.10,.50],[-.1,-.98,-.15]],[.95,OVER,[.55,-.10,.83],[-.72,-.60,.32]],[1.25,FLAT,[.30,.05,.95],[-.55,-.82,.10]],[1.7,FLAT,[.12,.04,-.0+.99],[-.10,-.99,.02]]]
       :[[0,null],[.16,SEAT,[0,.93,-.30],[0,-.25,-.95]],[.42,SEAT,[0,.74,-.66],[0,-.64,-.75]],[.70,SEAT,[0,.80,-.60],[0,-.58,-.80]]];
     // as long as he slides he stays as he is
@@ -172,7 +182,10 @@ export class Under{
   // ---------- into the water: under, up again, and there he floats beside his canopy
   do_water(dt){const r=this.r,f=r.me,v=this.vel,sea=r.land.c.water,t=this.after+=dt,wave=.05*Math.sin(t*1.9)+.03*Math.sin(t*3.1+1),y=f.p[1]-sea,k=sst(.9,-.3,y);
     // the deeper he is the more it carries him
-    const want=-.50+wave,push=clamp((want-y)*7.5,-9.8,9);this.vy+=(mix(-9.81,push,k))*dt;this.vy*=Math.exp(-(mix(.1,3.4,k))*dt);f.p[1]+=this.vy*dt;const g=surf(r.land,f.p[0],f.p[2]);if(f.p[1]<g+1.0){f.p[1]=g+1.0;this.vy=Math.max(0,this.vy)}const dr=Math.exp(-2.1*dt);v[0]*=dr;v[1]*=dr;f.p[0]+=v[0]*dt;f.p[2]+=v[1]*dt;f.v=[v[0],this.vy,v[1]];
+    const want=-.50+wave,push=clamp((want-y)*7.5,-9.8,9);this.vy+=(mix(-9.81,push,k))*dt;this.vy*=Math.exp(-(mix(.1,3.4,k))*dt);f.p[1]+=this.vy*dt;const g=surf(r.land,f.p[0],f.p[2]);if(f.p[1]<g+1.0){f.p[1]=g+1.0;this.vy=Math.max(0,this.vy)}const dr=Math.exp(-2.1*dt);v[0]*=dr;v[1]*=dr;
+    // the shore stops him, and he slides back to where the water carries him
+    const dep=sea-g;if(dep<1.1){const N=r.land.n(f.p[0],f.p[2]),l=Math.hypot(N[0],N[2])||1,a=N[0]/l,b=N[2]/l,u=v[0]*a+v[1]*b,w=(u<0?-u*(1-Math.exp(-16*dt)):0)+Math.min(1,1.1-dep)*4*dt;v[0]+=a*w;v[1]+=b*w}
+    f.p[0]+=v[0]*dt;f.p[2]+=v[1]*dt;f.v=[v[0],this.vy,v[1]];
     const D=way(this.yaw);if(t>1.6&&!r.own){const m=this.cl.mid(this.m_||=[0,0,0]),e=wrap(Math.atan2(m[0]-f.p[0],-(m[2]-f.p[2]))-this.yaw);this.yaw+=clamp(e,-1,1)*.9*dt}const lean=.18*sst(0,.4,t)*Math.exp(-t*.8)-.10*sst(1,2,t)+.03*Math.sin(t*1.3);this.face(nrm(mad(UP,D,lean)),mul(D,-1),5,dt);
     const a=Math.sin(t*3.6),b=Math.sin(t*2.7),q={...SWIM,hr:add(SWIM.hr,[.05*a,-.05*a,.10*a]),hl:add(SWIM.hl,[.05*a,-.05*a,.10*a]),fr:add(SWIM.fr,[0,.16*b,0]),fl:add(SWIM.fl,[0,-.16*b,0])};this.toward(t>2.6&&t<4.6&&!r.own?{...q,hr:[.18+.08*Math.sin(t*8),-.02,-.55],er:[1,0,.2]}:q,6,dt);
     if(!this.up_&&t>.5&&f.p[1]+.62>sea){this.up_=true;r.puffs.spray([f.p[0],sea,f.p[2]],[v[0],1.5,v[1]],.3);r.sound?.('splash',.35)}
@@ -208,5 +221,5 @@ export class Under{
   // everything for a picture: points and places as seen from the camera at e
   view(e,p=this.r.me.p){const c=this.c,f=this.r.me.p,t=c.t,small=t<T.pin&&!this.cl;if(small&&(c.self||t<T.reach*.8))return null;const A=this.A,old=this.seen?this.A0:A;this.A=this.A0;this.A0=A;this.seen=true;if(!this.cl)c.shape(this.t);const R=nrm(cross(c.fwd,c.up)),o=add(sub(this.sh?mix3(this.sh[0],this.sh[1],.5):f,f),sub(p,e)),G=c.G,u=c.up,w=c.fwd;if(this.cl){const X=this.cl.X,F=this.cl.f;for(let k=0;k<N;k++){A[k*4]=X[k*3]-e[0];A[k*4+1]=X[k*3+1]-e[1];A[k*4+2]=X[k*3+2]-e[2];A[k*4+3]=F[k/NV|0]*F[k/NV|0]}}
     else for(let k=0;k<N;k++){const x=G[k*4],y=G[k*4+1],z=G[k*4+2];A[k*4]=o[0]+R[0]*x+u[0]*y-w[0]*z;A[k*4+1]=o[1]+R[1]*x+u[1]*y-w[1]*z;A[k*4+2]=o[2]+R[2]*x+u[2]*y-w[2]*z;A[k*4+3]=G[k*4+3]}
-    const K=this.K,d=sub(p,e);for(let i=0;i<KEYS;i++){const k=i*4,b=N*4+k,free=i===13||i===14;for(let j=0;j<3;j++)A[b+j]=K[k+j]+(free?0:d[j]);A[b+3]=K[k+3]}return{a:A,old,small,mid:this.cl?sub(this.cl.mid(),e):add(o,mul(u,3.6))}}
+    const K=this.K,d=sub(p,e);for(let i=0;i<KEYS;i++){const k=i*4,b=N*4+k,free=i===13||i===14;for(let j=0;j<3;j++)A[b+j]=K[k+j]+(free?0:d[j]);A[b+3]=K[k+3]}return{a:A,old,small,laid:this.cl?.laid()||null,mid:this.cl?sub(this.cl.mid(),e):add(o,mul(u,3.6))}}
 }

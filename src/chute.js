@@ -1,9 +1,9 @@
 // How the parachute is drawn: skins, ribs, lines, slider, risers, toggles and the small chute behind. One net for every moment; where its points are comes from canopy.js or cloth.js, 377 of them, and the cloth between them is worked out on the graphics chip.
 // The part that places the points is written once, in the kind of WGSL that toGLSL can turn round (see suit.js), for the screen (gpu.js) and the headset (gl.js).
-import {SCENE} from './wgsl.js';import {GROUND,NOISE} from './glsl.js';import {toGLSL} from './suit.js';import {NU,NV,CELLS,ROWS,CHORD,still} from './canopy.js';import {RIBS,TAIL} from './cloth.js';
+import {SCENE} from './wgsl.js';import {GROUND,NOISE} from './glsl.js';import {toGLSL} from './suit.js';import {NU,NV,CELLS,ROWS,CHORD,still} from './canopy.js';import {RIBS,TAIL} from './cloth.js';import {KEYS,ROOM} from './laid.js';
 const F=x=>Number.isInteger(x)?x+'.':''+x;
 // what is handed over for a picture: 377 points (seen from the camera, and how much air is there), then 16 places: 0 1 shoulders, 2-5 ends of the risers (front left, front right, back left, back right), 6 7 toggles, 8-11 corners of the slider, 12 small chute with its size, 13 its axis with how flat it lies, 14 [slider 0 up .. 1 down, how loose the lines are, seconds, does it touch the ground], 15 where the small chute is tied to
-export const KEYS=16,ROOM=(NU*NV+KEYS)*4;
+export {KEYS,ROOM};
 // ---------- the net. a: u 0..28 across, v 0..12 along, side (1 upper skin, -1 lower), kind. b: more of the same, by kind
 export const chuteMesh=(l=0)=>{const V=[],I=[],put=(...a)=>{V.push(...a);return V.length/8-1},grid=(nu,nv,f)=>{const o=V.length/8;for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++)put(...f(i/nu,j/nv));for(let i=0;i<nu;i++)for(let j=0;j<nv;j++){const a=o+i*(nv+1)+j;I.push(a,a+nv+1,a+1,a+1,a+nv+1,a+nv+2)}};
   const U=[168,112,56][l],W=[40,26,14][l],sq=t=>t*t*.55+t*.45;   // more points at the front, where it bends most

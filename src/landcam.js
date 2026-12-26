@@ -26,6 +26,8 @@ export const landcam=(r,dt)=>{const f=r.me,c=r.cam,L=r.land,u=r.para,k=r.camK,t=
   let up=0,near=1;for(const s of[.35,.6,.8,1]){const x=mix(S.look[0],e[0],s),yy=mix(S.look[1]+.2,e[1],s),z=mix(S.look[2],e[2],s);up=Math.max(up,(Math.max(L.h(x,z)+.25+.5*s,L.c.water+.45)-yy)/s);if(!L.bush&&s>.4&&agl<30&&L.tree([x,yy,z]).d<1.2)near=Math.min(near,Math.max(.40,s-.3))}
   S.lift=damp(S.lift,clamp(up,0,16),up>S.lift?9:1.2,dt);S.near=damp(S.near??1,near,near<(S.near??1)?7:1,dt);e=add(mad(S.look,W,S.d*S.near),[0,S.y*S.near+S.lift,0]);const H=houseAt(L,e,4);if(H.d<.7)e=mad(e,H.n,.7-H.d);e[1]=Math.max(e[1],surf(L,e[0],e[2])+.38,L.c.water+.4);c.c=e;
   // what it looks at: a little over him, and later also the canopy
-  let m=add(S.look,[0,rise,0]);if(!air){const b=u.cl.mid(u.mc||=[0,0,0]),w=.22*sst(.3,2.4,u.after),v=sub(b,m),l=len(v);m=mad(m,v,w*Math.min(1,6/Math.max(l,.1)))}else if(!front){const D=[Math.sin(S.h),0,-Math.cos(S.h)],o=sst(T.done-.3,T.hands+.4,t)*sst(4,16,agl);m=add(m,add(mul(D,9*o),[0,-.5*o,0]))}
+  let m=add(S.look,[0,rise,0]);if(!air){const b=u.cl.mid(u.mc||=[0,0,0]),w=.22*sst(.3,2.4,u.after),v=sub(b,m),l=len(v);m=mad(m,v,w*Math.min(1,6/Math.max(l,.1)));
+    // the end sign is on the left: he moves to the right of it before it comes, on a screen that is wide enough
+    const q=sst(-1.4,1.2,u.after-(r.touch?.rest??3))*sst(1.2,1.6,innerWidth/innerHeight),Q=[W[2],0,-W[0]],o=dot(sub(m,p),Q)+.13*S.d*S.near;m=mad(m,Q,-q*Math.max(0,o))}else if(!front){const D=[Math.sin(S.h),0,-Math.cos(S.h)],o=sst(T.done-.3,T.hands+.4,t)*sst(4,16,agl);m=add(m,add(mul(D,9*o),[0,-.5*o,0]))}
   const go=air&&t<T.lines?5:air?7:5;let F=nrm(damp3(c.F,nrm(sub(m,c.c)),go,dt));{const D=nrm(sub(p,c.c)),x=dot(F,D),lim=air?.42:.34;if(x<Math.cos(lim)){const o=nrm(mad(F,D,-x));F=add(mul(D,Math.cos(lim)),mul(o,Math.sin(lim)))}}
   const R=nrm(cross(F,nrm(damp3(c.U,[0,1,0],3,dt))));c.fov=damp(c.fov,fov,2.4,dt);c.d=F;return{F,R,U:cross(R,F)}};

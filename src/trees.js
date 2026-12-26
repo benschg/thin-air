@@ -9,14 +9,14 @@ const card=(V,I,a,d,l,S,w,N,u=2,bend=0)=>{const b=V.length/8,e=add(mad(a,d,l),[0
 const spruceNear=()=>{const R=rng(5),V=[],I=[],H=[];for(let k=0;k<=12;k++)H.push([Math.sin(k*1.1)*.0016,k/12*.975,Math.cos(k*1.7)*.0016]);stick(V,I,H,.0135,.0012,11);
   for(let k=0;k<8;k++){const a=k/8*TAU+R();stick(V,I,[[Math.cos(a)*.009,.012,Math.sin(a)*.009],[Math.cos(a)*.024,-.004,Math.sin(a)*.024]],.005,.0015,4)}
   const rows=40;for(let k=0;k<rows;k++){const t=k/(rows-1),y=mix(.06,.965,Math.pow(t,.94)),L0=(.235*Math.pow(1-t,.78)+.020)*(.84+R()*.30),n=Math.max(3,Math.round(6*(1-t*.42)));
-    for(let j=0;j<n;j++){const a=(j+R()*.6)/n*TAU+k*2.4,L=L0*(.78+R()*.42),dr=mix(-.42,.55,t)+(R()-.5)*.2,cx=Math.cos(a),cz=Math.sin(a),P=[],at=q=>{const r=L*q;return[cx*r,y+r*dr-L*.20*Math.sin(q*2.2)+(q>.8?L*.05*(q-.8)*5:0),cz*r]};for(let q=0;q<=4;q++)P.push(at(q/4));stick(V,I,P,.0011+.007*L,.0004,3);
+    for(let j=0;j<n;j++){const a=(j+R()*.6)/n*TAU+k*2.4,L=L0*(.78+R()*.42),dr=mix(-.42,.55,t)+(R()-.5)*.2,cx=Math.cos(a),cz=Math.sin(a),P=[],y1=y+(R()-.5)*.022*(1-t),at=q=>{const r=L*q;return[cx*r,y1+r*dr-L*.20*Math.sin(q*2.2)+(q>.8?L*.05*(q-.8)*5:0),cz*r]};for(let q=0;q<=4;q++)P.push(at(q/4));stick(V,I,P,.0011+.007*L,.0004,3);
       const M=Math.round(4+34*L);for(let m=0;m<M;m++){const q=.16+.84*(m+R()*.6)/M,p=at(q),f=nrm(sub(at(Math.min(1,q+.05)),at(q-.05))),side=nrm(cross(f,[0,1,0])),tl=Math.min(.078,L*(.52-.30*q))*(.7+R()*.55)+.010;for(const s of[-1,1]){const d=nrm(add(add(mul(side,s*.84),mul(f,.62+R()*.3)),[0,-.26-R()*.22,0])),S0=nrm(cross(d,[0,1,0])),U0=cross(S0,d),r=(R()-.5)*1.2,S=add(mul(S0,Math.cos(r)),mul(U0,Math.sin(r)));card(V,I,p,d,tl,S,.0088+tl*.05,nrm([p[0]*2.5,.10+R()*.12,p[2]*2.5].map((x,i)=>x+U0[i]*.32)),2,tl*.12)}}
       const e=at(.86),f=nrm(sub(at(1),at(.8)));for(const r of[0,1.4]){const S0=nrm(cross(f,[0,1,0])),U0=cross(S0,f);card(V,I,e,f,.030+L*.12,add(mul(S0,Math.cos(r)),mul(U0,Math.sin(r))),.010,nrm([cx,.5,cz]),2)}}}
   for(const r of[0,1.05,2.1])card(V,I,[0,.955,0],[0,1,0],.052,[Math.cos(r),0,Math.sin(r)],.009,nrm([.2,.9,.2]),2);return done(V,I)};
 // the same tree with fewer, larger pictures: every branch is a spray that hangs down on both sides
-const spruceFar=l=>{const R=rng(5),V=[],I=[],rows=[34,16][l],per=[6,5][l];stick(V,I,[[0,-.004,0],[.001,.5,0],[0,.97,0]],.0125,.0012,[7,4][l]);
-  for(let k=0;k<rows;k++){const t=k/(rows-1),y=mix(.06,.965,Math.pow(t,.94)),L0=(.240*Math.pow(1-t,.78)+.022)*(.84+R()*.30),n=Math.max(3,Math.round(per*(1-t*.42)));for(let j=0;j<n;j++){const a=(j+R()*.6)/n*TAU+k*2.4,L=L0*(.80+R()*.42),dr=mix(-.42,.55,t)+(R()-.5)*.2,cx=Math.cos(a),cz=Math.sin(a),w=L*[.40,.52][l]+.008,b=V.length/8,seg=[2,1][l];
-      for(let s=0;s<=seg;s++){const q=s/seg,r=L*q*1.04,h=y+r*dr-L*.20*Math.sin(q*2.2)+(q===1?L*.05:0);for(const m of[-1,0,1])V.push(cx*r-cz*m*w,h-Math.abs(m)*w*(.55+.2*R()),cz*r+cx*m*w,...nrm([cx*.85-cz*m*.45+(R()-.5)*.3,.34+R()*.25,cz*.85+cx*m*.45+(R()-.5)*.3]),.5+m*.5,1-q)}
+const spruceFar=l=>{const R=rng(5),V=[],I=[],rows=[34,16,46,30][l],per=[6,5,8,6][l];stick(V,I,[[0,-.004,0],[.001,.5,0],[0,.97,0]],.0125,.0012,[7,4,8,5][l]);
+  for(let k=0;k<rows;k++){const t=k/(rows-1),y=mix(.06,.965,Math.pow(t,.94)),L0=(.240*Math.pow(1-t,.78)+.022)*(.84+R()*.30),n=Math.max(3,Math.round(per*(1-t*.42)));for(let j=0;j<n;j++){const a=(j+R()*.6)/n*TAU+k*2.4,L=L0*(.80+R()*.42),dr=mix(-.42,.55,t)+(R()-.5)*.2,cx=Math.cos(a),cz=Math.sin(a),w=L*[.40,.52,.33,.42][l]+.008,y1=l>1?y+(R()-.5)*.022*(1-t):y,b=V.length/8,seg=[2,1,3,2][l],lit=l>1?mix(.55,1,R()):1;
+      for(let s=0;s<=seg;s++){const q=s/seg,r=L*q*1.04,h=y1+r*dr-L*.20*Math.sin(q*2.2)+(q===1?L*.05:0);for(const m of[-1,0,1])V.push(cx*r-cz*m*w,h-Math.abs(m)*w*(.55+.2*R()),cz*r+cx*m*w,...mul(nrm([cx*.85-cz*m*.45+(R()-.5)*.3,.34+R()*.25,cz*.85+cx*m*.45+(R()-.5)*.3]),lit),.5+m*.5,1-q)}
       for(let s=0;s<seg;s++)for(const m of[0,1]){const o=b+s*3+m;I.push(o,o+3,o+1,o+1,o+3,o+4)}}}
   for(const r of[0,1.57])card(V,I,[0,.93,0],[0,1,0],.078,[Math.cos(r),0,Math.sin(r)],.016,nrm([.2,.9,.2]),0);return done(V,I)};
 // a broad crown of several round parts on a few strong limbs
@@ -47,7 +47,7 @@ const brushes=(w,h,n,l)=>paint(w,h,(g,R)=>{const B=[[.5,.12],[.30,.24],[.70,.28]
   for(const[x,y]of B)for(let k=0;k<150;k++){const a=-Math.PI/2+(R()+R()+R()-1.5)*2.5,q=l*w*(.6+R()*.5);g.strokeStyle=dark(g,60+R()*160);g.lineWidth=w/512*(2.6+R()*1.6);g.beginPath();g.moveTo(w*x,h*y);g.lineTo(w*x+Math.cos(a)*q,h*y+Math.sin(a)*q);g.stroke()}});
 // fine: the same with more leaves, for the picture on a screen. code: which green it gets in the shader. far: the shape its distant picture is taken of
 export const TREES={
-  fir:{code:0,mesh:[spruceNear,()=>spruceFar(0),()=>spruceFar(1)],pics:[bough,sprig]},
+  fir:{code:0,mesh:[spruceNear,()=>spruceFar(0),()=>spruceFar(1)],fine:[spruceNear,()=>spruceFar(2),()=>spruceFar(3)],pics:[bough,sprig]},
   shrub:{code:1,mesh:[shrubNear,()=>shrub(0),()=>shrub(1)],pics:[twig,(w,h)=>leaves(w,h,17,.15)]},
   beech:{code:2,mesh:[()=>beech(0),()=>beech(1),()=>beech(2)],fine:[()=>beechF(0),()=>beechF(1),()=>beechF(2)],pics:[(w,h)=>leaves(w,h,26,.125),(w,h)=>leaves(w,h,15,.21)]},
   pine:{code:3,mesh:[()=>pine(0),()=>pine(1),()=>pine(2)],pics:[(w,h)=>brushes(w,h,9,.20),(w,h)=>brushes(w,h,6,.30)]}};

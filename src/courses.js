@@ -25,6 +25,7 @@ export const COURSES=[
 ];
 // The lines of each place. the first one is the place's own (assets/<place>/path.json), every other has a name in the file system too (id: path_<id>.json, build/lines/<place>_<id>.json)
 // level: 1 easy, 2 needs practice, 3 hard. gold: points it takes for the gold medal, on top of being faster than the rival (records.js). rec: under which name the record of a first line is kept, where that is not the place's own.
+// pace: how fast the rival flies this line, 1 where it is not written. for a short line on which her start ahead could hardly be made up for
 // spot: [x, z] the middle of the landing place, on open and level ground. with a third number it is a raft on the water, because there is no such ground within reach. length, drop, time and the tightest place are not written here, they are worked out from the line itself (study.js)
 export const LINES={
  churfirsten:[{id:'',rec:'crack',name:'The Crack',say:'Off the Hinterrugg, over the terraces, into the gorge and out through the gate in the wall',level:3,gold:6400,spot:[5892,4172]},
@@ -35,7 +36,7 @@ export const LINES={
   {id:'east',name:'Eastern gully',say:'Into a wide gully of its own and straight down to the valley',level:1,gold:7900,spot:[5582,1314]}],
  lauterbrunnen:[{id:'',name:'Schwarzmönch',say:'Along the dark wall and out into the valley of waterfalls',level:3,gold:7200,spot:[3300,2840]},
   {id:'gorge',name:'The gorge',say:'From high up under the glaciers, down where the water goes',level:2,gold:7200,spot:[3009,4192]},
-  {id:'wall',name:'West wall',say:'Short and fast, off the other side of the valley and along its great wall',level:2,gold:4800,spot:[2412,5374]}],
+  {id:'wall',name:'West wall',say:'Short and fast, off the other side of the valley and along its great wall',level:2,gold:4800,pace:.965,spot:[2412,5374]}],
  matterhorn:[{id:'',name:'From the top',say:'Off the summit at sunrise, over the glaciers at its foot',level:3,gold:10500,spot:[872,2512]},
   {id:'east',name:'East face',say:'Down the side that has the first sun, to the ice below',level:2,gold:7700,spot:[2784,4948]},
   {id:'north',name:'North side',say:'Over the northern glacier and down its last cliffs',level:1,gold:8500,spot:[872,2512]}],
@@ -53,4 +54,4 @@ export const LINES={
 };
 export const linesOf=c=>LINES[c.name]||[{id:'',name:c.title,say:c.say,level:2}];
 // what a flight has to know about its line: what all lines of the place share, and what is its own. rock arches stand where the first line put them
-export const wayOf=(c,l,base,own)=>({...base,...(l.id?{...own,first:base.line}:{}),id:l.id,name:l.name,level:l.level,spot:l.spot});
+export const wayOf=(c,l,base,own)=>({...base,...(l.id?{...own,first:base.line}:{}),id:l.id,name:l.name,level:l.level,spot:l.spot,pace:l.pace});
