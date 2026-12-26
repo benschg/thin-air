@@ -3,17 +3,7 @@
 // while the flight may have begun over the simple far map.
 import { Land, unpack, lin } from './land.js';
 import { SIZE } from './courses.js';
-const load = async url => {
-  for (let t = 1; ; t++)
-    try {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(`${r.status} ${url}`);
-      return await r.blob();
-    } catch (e) {
-      if (t > 2) throw e;
-      await new Promise(f => setTimeout(f, 600 * t));
-    }
-};
+import { blob, unzip } from './fetched.js';
 const fill = (A, n, [a, b], f) => {
   for (let j = a; j < b; j++) for (let i = a; i < b; i++) A[j * n + i] = f(i, j);
 };
@@ -27,8 +17,6 @@ export const middle = (L, r) => {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) M[j * n + i] = lin(L.H, L.N, (i + a) * s + o, (j + a) * s + o);
   return M;
 };
-const unzip = async b =>
-  new Uint8Array(await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 // a photo in strips, for the card would take the whole of it anew with every piece
 const picture = async b => {
   const m = await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }),
@@ -45,14 +33,14 @@ export const make = async ({ base, q }, inner, say) => {
   const all = ['ring.bin', 'wide.bin', 'wood.bin', 'stand.bin', 'ring.webp', 'wide.webp'],
     B = await Promise.all(
       all.map(n =>
-        load(base + n).then(b => {
+        blob(base + n).then(b => {
           say(++k / (all.length + 4));
           return b;
         }),
       ),
     ),
     { mid, sun, lo, hi } = await inner,
-    [rb, wb, wood, st] = await Promise.all(B.slice(0, 4).map(unzip)),
+    [rb, wb, wood, st] = await Promise.all(B.slice(0, 4).map(b => unzip(b.stream()))),
     ring = await picture(B[4]),
     wide = await picture(B[5]);
   say(0.8);
@@ -115,6 +103,8 @@ export const outside = (c, q) => {
   o.done.catch(() => {});
   w.postMessage({ base: new URL(`assets/${c.name}/`, document.baseURI).href, q });
   o.land = L => {
+    if (o.fed) return;
+    o.fed = true;
     const { lo, hi } = L.mm[0],
       m = L.mid || middle(L, q.ring);
     L.mid = null;

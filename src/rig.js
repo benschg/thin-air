@@ -76,6 +76,13 @@ export const HANG = {
   tr: 0.25,
   tl: 0.2,
 };
+// a posture: what differs from HANG. two: the same for both sides
+export const posed = o => ({ ...HANG, ...o });
+export const two = o => {
+  const q = {};
+  for (const k in o) q[k + 'r'] = q[k + 'l'] = o[k];
+  return q;
+};
 const LISTS = ['back', 'look', 'hr', 'hl', 'er', 'el', 'fr', 'fl', 'kr', 'kl'];
 export const lerp = (a, b, t) => {
   if (t <= 0) return a;
@@ -133,6 +140,37 @@ export class Rig {
     this.feet = [0, 0];
     this.O = null;
   }
+  // the two bones of arm i (0: right), so that the wrist comes to w, or as near as the arm is long. c: the chest, out: where the
+  // elbow points
+  arm(c, i, w, out) {
+    const g = this.S[i],
+      sh = xfp(c, g.sh),
+      [el, wr] = between(sh, w, g.lu, g.lf, out),
+      inv = v => [dot(v, [c[0], c[1], c[2]]), dot(v, [c[4], c[5], c[6]]), dot(v, [c[8], c[9], c[10]])],
+      u1 = inv(nrm(sub(el, sh))),
+      f1 = inv(nrm(sub(wr, el))),
+      qu = swing(g.up, u1),
+      X1 = turned(qu, g.fo),
+      qf = swing(X1, f1),
+      mk = (f, p0, P) => {
+        const a = xfv(c, f(X)),
+          b = xfv(c, f(Y)),
+          d = xfv(c, f(Z));
+        return new Float32Array([
+          ...a,
+          0,
+          ...b,
+          0,
+          ...d,
+          0,
+          P[0] - a[0] * p0[0] - b[0] * p0[1] - d[0] * p0[2],
+          P[1] - a[1] * p0[0] - b[1] * p0[1] - d[1] * p0[2],
+          P[2] - a[2] * p0[0] - b[2] * p0[1] - d[2] * p0[2],
+          1,
+        ]);
+      };
+    return [mk(v => turned(qu, v), g.sh, sh), mk(v => turned(qf, turned(qu, v)), g.el, el)];
+  }
   // M: where the hips are and how they are turned. plant: for each foot nothing, or {p: where the ankle has to be, k: how much,
   // toe: which way the foot points}, grip: for each hand nothing or {p, k}. all in the space of M
   solve(M, p, plant = [], grip = []) {
@@ -156,33 +194,7 @@ export class Rig {
         let w = xfp(c, add(g.sh, m(h)));
         const G = grip[i];
         if (G?.k > 0) w = [mix(w[0], G.p[0], G.k), mix(w[1], G.p[1], G.k), mix(w[2], G.p[2], G.k)];
-        const [el, wr] = between(sh, w, g.lu, g.lf, xfv(c, m(e))),
-          inv = v => [dot(v, [c[0], c[1], c[2]]), dot(v, [c[4], c[5], c[6]]), dot(v, [c[8], c[9], c[10]])],
-          u1 = inv(nrm(sub(el, sh))),
-          f1 = inv(nrm(sub(wr, el))),
-          qu = swing(g.up, u1),
-          X1 = turned(qu, g.fo),
-          qf = swing(X1, f1),
-          r2 = v => turned(qf, turned(qu, v));
-        const mk = (f, p0, P) => {
-          const a = xfv(c, f(X)),
-            b = xfv(c, f(Y)),
-            d = xfv(c, f(Z));
-          return new Float32Array([
-            ...a,
-            0,
-            ...b,
-            0,
-            ...d,
-            0,
-            P[0] - a[0] * p0[0] - b[0] * p0[1] - d[0] * p0[2],
-            P[1] - a[1] * p0[0] - b[1] * p0[1] - d[1] * p0[2],
-            P[2] - a[2] * p0[0] - b[2] * p0[1] - d[2] * p0[2],
-            1,
-          ]);
-        };
-        B[3 + o] = mk(v => turned(qu, v), g.sh, sh);
-        B[4 + o] = mk(r2, g.el, el);
+        [B[3 + o], B[4 + o]] = this.arm(c, i, w, xfv(c, m(e)));
       }
       // leg
       {

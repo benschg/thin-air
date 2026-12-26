@@ -184,6 +184,17 @@ export class Sound {
     } else if (type === 'line') {
       tone(523, 523, 0.1, 1.4, 'sine');
       tone(784, 784, 0.08, 1.8, 'sine', 0.09);
+    }
+    // the start: somebody pushes off and his suit fills, a second is over, all of them are over
+    else if (type === 'leap') {
+      noise(this.pink, 'lowpass', 520, 90, 0.9 * k, 0.16);
+      noise(this.white, 'bandpass', 420, 2300, 0.3 * k, 0.75, 0.6);
+    } else if (type === 'tick') {
+      tone(740, 740, 0.05, 0.12);
+      tone(1480, 1480, 0.012, 0.06);
+    } else if (type === 'late') {
+      tone(294, 294, 0.07, 0.5);
+      tone(220, 220, 0.07, 0.8, 'sine', 0.16);
     } else if (type === 'pop') {
       tone(660, 660, 0.045, 0.5, 'sine');
       tone(990, 990, 0.03, 0.7, 'sine', 0.05);

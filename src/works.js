@@ -244,9 +244,9 @@ const landing = L => {
   const q = L.spot;
   if (!q) return [];
   const p = beside(L).sock,
-    o = [[pole(), [...p, 1, 1, 1, 0, 0.5], 0]],
+    o = [['pole', pole, [...p, 1, 1, 1, 0, 0.5], 0]],
     top = [p[0], p[1] + 5.62, p[2]];
-  if (L.raft) o.push([raft(L.raft[3]), [L.raft[0], L.raft[1], L.raft[2], 1, 1, 1, 0, 0.5], 0]);
+  if (L.raft) o.push(['raft', () => raft(L.raft[3]), [L.raft[0], L.raft[1], L.raft[2], 1, 1, 1, 0, 0.5], 0]);
   // it turns with the wind and flutters a little
   [
     [1.36, -1, 0.8],
@@ -254,7 +254,8 @@ const landing = L => {
     [0.18, 2.2, 99],
   ].forEach(([down, lo, hi]) =>
     o.push([
-      sock(down),
+      'sock' + down,
+      () => sock(down),
       [...top, 1, 1, 1, 0, 0.5],
       (t, a) => {
         const w = blows(L, p, t),
@@ -267,12 +268,12 @@ const landing = L => {
   );
   return o;
 };
-// where they stand: [mesh, [x, y, z, 1,  1, 1, turn, chance], turns: a function of the time that says which way it looks, or 0]
-export const works = L => {
+// where they stand: [name, its mesh, [x, y, z, 1,  1, 1, turn, chance], turns: a function of the time that says which way it looks, or 0]
+const works = L => {
   const o = [];
   if (L.domes?.length) {
     const [x, y, z] = L.domes[0];
-    o.push([domes(L.domes), [x, y, z, 1, 1, 1, 0, 0.5], 0]);
+    o.push(['domes', () => domes(L.domes), [x, y, z, 1, 1, 1, 0, 0.5], 0]);
   }
   if (L.c.air) {
     const p = L.path.at(0),
@@ -285,12 +286,24 @@ export const works = L => {
       X = -0.2,
       Z = -1.35;
     o.push(
-      [heli(), [p[0], y, p[2], 1, 1, 1, a, 0.5], 0],
-      [rotor(), [p[0] + X * c - Z * s, y + 2.74, p[2] + X * s + Z * c, 1, 1, 1, 0, 0.5], t => t * 31],
+      ['heli', heli, [p[0], y, p[2], 1, 1, 1, a, 0.5], 0],
+      ['rotor', rotor, [p[0] + X * c - Z * s, y + 2.74, p[2] + X * s + Z * c, 1, 1, 1, 0, 0.5], t => t * 31],
     );
   }
   return [...o, ...landing(L)];
 };
+// the same as it lies on the card. stock: what was made for this place before, by name, for another line stands elsewhere, and
+// one may have a raft where the other has none. make(mesh, where): puts it there, send(w): tells it the new place
+export const stand = (L, stock, make, send) =>
+  works(L).map(([name, mesh, a, turn]) => {
+    let w = stock.get(name);
+    if (w) {
+      w.a.set(a);
+      send(w);
+    } else stock.set(name, (w = { ...make(mesh(), new Float32Array(a)), name, a: new Float32Array(a) }));
+    w.turn = turn;
+    return w;
+  });
 // how far it is to a telescope, and which way is out
 export const domeField = (p, [x, y, z, r, t, fl]) => {
   const dx = p[0] - x,

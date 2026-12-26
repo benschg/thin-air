@@ -66,7 +66,7 @@ export class Canopy {
     this.up = mul(nrm(v), -1);
     this.w = [0, 0, 0];
     this.fwd = mul(f, 1 / l);
-    this.l = this.r = this.d = 0;
+    this.l = this.r = this.d = this.e = 0;
     this.open = 0;
     this.slide = 0;
     this.bank = 0;
@@ -85,8 +85,8 @@ export class Canopy {
   get flying() {
     return this.t >= T.done;
   }
-  // one step. hand: {l,r: how far down, 0..1, d: front risers}. wind: how the air moves or null. under: metres to the ground.
-  // returns nothing, changes v. say: what is to be heard
+  // one step. hand: {l,r: how far down, 0..1, d: front risers, e: more of them on the left (-) or on the right}. wind: how the air
+  // moves or null. under: metres to the ground. returns nothing, changes v. say: what is to be heard
   step(dt, hand, wind, under, say) {
     const t0 = this.t,
       t = (this.t += dt),
@@ -117,6 +117,7 @@ export class Canopy {
     this.l = go(this.l, hand.l);
     this.r = go(this.r, hand.r);
     this.d = damp(this.d, (hand.d || 0) * can, 3, dt);
+    this.e = damp(this.e, (hand.e || 0) * can, 3, dt);
     // how far it is open: with the slider up only the middle breathes
     const o =
       t < T.fill ? 0 : t < T.slide ? mix(0, 0.3, sst(T.fill, T.slide, t)) : mix(0.3, 1, (t - T.slide) / (T.ends + 0.1 - T.slide));
@@ -161,7 +162,7 @@ export class Canopy {
       kd *= 1 - 0.12 * e;
       const c = Math.min(s, 17),
         q = c * s;
-      this.bank = damp(this.bank, D * 0.8 * (1 - 0.7 * st) * sst(3, 8, s), 3.4, dt);
+      this.bank = damp(this.bank, (D * 0.8 + this.e * 0.95) * (1 - 0.7 * st) * sst(3, 8, s), 3.4, dt);
       const L = Math.min(kl * q, 3.6 * G) * W,
         cb = Math.cos(this.bank),
         sb = Math.sin(this.bank);

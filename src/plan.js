@@ -97,8 +97,8 @@ void main() {
   d=l>1e-5?d/l:vec2(1.,0.); p.xy+=vec2(-d.y,d.x)*t.w*wide/res*p.w; p.z-=push*p.w; s=a.w; e=t.w; gl_Position=p;
 }`;
 const FROPE = `#version 300 es
-precision highp float; uniform vec4 col; uniform vec3 done; uniform float upto,wide; in float s,e; out vec4 o;
-void main(){float a=col.a*smoothstep(1.,1.-1.4/wide,abs(e));vec3 c=s<upto?done:col.rgb;o=vec4(c*a,a);}`;
+precision highp float; uniform vec4 col; uniform float wide; in float s,e; out vec4 o;
+void main(){float a=col.a*smoothstep(1.,1.-1.4/wide,abs(e));o=vec4(col.rgb*a,a);}`;
 class Model {
   constructor(cv) {
     this.cv = cv;
@@ -326,7 +326,7 @@ class Model {
       cv.height = h;
     }
   }
-  draw(at, over, upto) {
+  draw(at, over) {
     const g = this.g,
       m = this.m,
       b = this.box;
@@ -370,11 +370,9 @@ class Model {
     u = this.use('rope');
     g.uniformMatrix4fv(u.m, false, m);
     g.uniform2f(u.res, this.w, this.h);
-    const rope = (i, wide, col, a, hid, done = col, to = -1) => {
+    const rope = (i, wide, col, a, hid) => {
       g.uniform1f(u.wide, wide * big());
       g.uniform4f(u.col, ...col, a);
-      g.uniform3fv(u.done, done);
-      g.uniform1f(u.upto, to);
       g.uniform1f(u.push, hid ? 0 : 0.0011);
       g.depthFunc(hid ? g.ALWAYS : g.LEQUAL);
       g.bindVertexArray(this.ropes[i].v);
@@ -391,8 +389,7 @@ class Model {
     rope(at, 6, [0.03, 0.05, 0.09], 0.22, true);
     rope(at, 3, SUN, 0.55, true);
     rope(at, 7, [0.03, 0.05, 0.09], 0.6, false);
-    if (upto >= 0) rope(at, 4, INK, 0.55, false, SUN, upto);
-    else rope(at, 4, SUN, 1, false);
+    rope(at, 4, SUN, 1, false);
     g.depthMask(true);
     g.bindVertexArray(null);
   }
@@ -483,7 +480,6 @@ export class Plan {
       on: false,
       point: null,
       busy: false,
-      upto: -1,
       zoom: 1,
       yaw: 0,
       pitch: TILT,
@@ -500,7 +496,6 @@ export class Plan {
     $('p_name').textContent = c.title;
     $('p_pic').style.backgroundImage = `url(assets/start_${c.name}.webp)`;
     $('p_go').hidden = false;
-    $('p_load').hidden = true;
     $('p_note').textContent = '';
     $('p_tags').replaceChildren();
     this.tags = [];
@@ -508,7 +503,7 @@ export class Plan {
     $('p_dot').hidden = true;
     this.rows();
     this.box.hidden = false;
-    this.box.classList.remove('gone', 'load', 'seen');
+    this.box.classList.remove('gone', 'seen');
     void this.box.offsetWidth;
     this.box.classList.add('on');
     this.box.focus({ preventScroll: true });
@@ -604,7 +599,7 @@ export class Plan {
     if (this.still < 0 && !calm && !this.busy) this.sway += dt;
     m.size();
     m.look(this.yaw0 + this.yaw + Math.sin(this.sway * 0.1) * SWAY, this.pitch, this.dist * this.zoom, this.stage, this.aim);
-    m.draw(this.at, this.over, this.upto);
+    m.draw(this.at, this.over);
     // somebody flies down the chosen line, or stands where the pointer is
     const l = this.L[this.at],
       k = this.point ?? (calm || this.busy ? null : (Math.max(0, now - this.t0) / 14e3) % 1.12),
@@ -860,9 +855,7 @@ export class Plan {
     G.push(
       svg('path', { d: `M${x(0)} ${h - B}L${ground}L${x(n)} ${h - B}Z`, class: 'ground' }),
       svg('path', { d: 'M' + ground, class: 'top' }),
-      ...['fly dim', 'fly'].map((c, i) =>
-        svg('path', { d: 'M' + flight, class: c, pathLength: 1, ...(i ? { id: 'p_fly' } : {}) }),
-      ),
+      svg('path', { d: 'M' + flight, class: 'fly' }),
     );
     // where less than 15 m of air is left, the line is thick
     let a = -1;
@@ -914,7 +907,7 @@ export class Plan {
       i = Math.round(k * l.n);
     return `${((i * DS) / 1000).toFixed(1)} km, ${n0(l.path.P[i][1])} m high, ${n0(l.path.P[i][1] - l.G[i])} m over the ground, ${n0(l.V[i])} km/h`;
   }
-  // ---------- off it goes: the rope fills up while the mountain is loading
+  // ---------- off it goes
   get chosen() {
     return this.lines[this.at];
   }
@@ -939,24 +932,12 @@ export class Plan {
     this.busy = true;
     this.over = -1;
     this.point = null;
-    this.box.classList.add('load');
-    $('p_go').hidden = true;
-    $('p_load').hidden = false;
-    this.fill(0);
   }
-  fill(k) {
-    if (this.L) this.upto = k * this.L[this.at].p.finish;
-    const f = $('p_fly');
-    if (f) f.style.strokeDasharray = `${k} 2`;
-    $('p_load').setAttribute('aria-valuenow', Math.round(k * 100));
-  }
+  // the curtain hides it already
   close() {
-    this.box.classList.add('gone');
-    setTimeout(() => {
-      this.open = false;
-      this.box.hidden = true;
-      this.model?.free();
-      this.model = null;
-    }, 850);
+    this.open = false;
+    this.box.hidden = true;
+    this.model?.free();
+    this.model = null;
   }
 }

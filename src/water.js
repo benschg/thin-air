@@ -377,7 +377,7 @@ fn seaFlash(p:vec2f,c:f32,P:f32)->f32 {
     let q=seaSeen(i.rel,vec3f(az.x*cos(e1),sin(e1),az.y*cos(e1)),j,hz); c=mix(c,q.rgb,q.a*ws);
   }
   // the sun, its shade, and the light that comes back out of the water
-  var sh=shLand(vec3f(p.x,p.y+1.,p.z)); if(sh>0.&&d<420.){sh*=shMap(i.rel,vec3f(0.,1.,0.),i.p.xy);} let Es=sunC(p.y);
+  var sh=shLand(vec3f(p.x,p.y+1.,p.z)); if(sh>0.){sh*=shMap(i.rel,vec3f(0.,1.,0.),i.p.xy);} let Es=sunC(p.y);
   let up=amb[2].rgb; let S=F.sun.xyz;
   let deepL=Q.scat.rgb*(Es*S.y*sh*.94/PI+up*.93); var L=deepL; let K=Q.ext.rgb;
   if(deep<34.) {
@@ -500,6 +500,8 @@ export class Sea {
       small('fsLd', { LAYER: 1 }),
     ]);
     await laid;
+    if (gp.gone) throw new Error('No longer wanted.');
+    gp.made?.push(t);
     s.bind();
     s.sA = D.createSampler({
       magFilter: 'linear',
@@ -533,6 +535,7 @@ export class Sea {
     s.skV = one(s.sky, 0);
     s.gS = chain(s.sky, 7);
     s.land = D.createTexture({ size: [LAND, LAND, 2], format: 'rgba16float', mipLevelCount: 9, usage: u });
+    gp.made?.push(s.sky, s.land);
     const cl = chain(s.land, 9);
     s.bake = e => {
       [l0, l1].forEach((p, z) => {
@@ -818,7 +821,7 @@ void main() {
   float sg=2.*s1*mix(.66,1.,sat(nv*2.))+.004,e0=asin(clamp(r.y,0.,1.)),sr=sqrt(rq),fr=.02+.98*pow(1.-nv,5.*exp(-2.69*sr))
     /(1.+22.7*pow(sr,1.5));
   vec2 az=normalize(r.xz+1e-6); vec3 hz=skyL(normalize(vec3(az.x,.05,az.y)))*.72,c=seaMirror(p,az,e0,sg,hz);
-  float sh=smoothstep(-2.5,4.5,p.y+1.-hs.y);
+  float sh=smoothstep(-2.5,4.5,p.y+1.-hs.y)*open(p);
   // the player's shade
   if(me.w>0.) {
     vec3 q=rel-me.xyz; vec2 u=vec2(dot(q,SX.xyz),dot(q,SY.xyz))/3.4+.5;
@@ -859,6 +862,7 @@ void main() {
   }
   vec4 A=air(rel,s); o=vec4(tone(L*A.a+A.rgb),1.);
 }`;
+export const seaPrograms = e => [SEAGL.tile(e.lite ? 20 : 40), SEAGL.land, SEAGL.sea].map(q => e.prog(q));
 export class SeaGL {
   // e: the renderer of the headset. programs first, so that the driver can work on them along with the others
   constructor(e) {
@@ -875,7 +879,8 @@ export class SeaGL {
     });
     const n = this.look.tile.length;
     this.n = n;
-    this.p = { tile: e.prog(SEAGL.tile(this.N)), land: e.prog(SEAGL.land), sea: e.prog(SEAGL.sea) };
+    const [tile, land, sea] = seaPrograms(e);
+    this.p = { tile, land, sea };
     this.net = l ? [112, 44, 1.062] : [320, NEAR_, 1.027];
     const [S, R0] = this.net,
       R = R0 + (l ? 26 : FAR_),
@@ -896,9 +901,6 @@ export class SeaGL {
       }
     this.count = o;
     this.ib = e.buf(ix.subarray(0, o), 1);
-  }
-  done() {
-    for (const p of Object.values(this.p)) p.done();
   }
   // the small map of the land in its light, once
   ready() {

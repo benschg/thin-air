@@ -69,7 +69,7 @@ fn outer(p:vec2f)->vec4f {
 const FRAME = /* wgsl */ `
 struct Frame {
   vp:mat4x4f,vpN:mat4x4f,vpP:mat4x4f,la:mat4x4f,lb:mat4x4f,lp:mat4x4f, cam:vec4f,dcam:vec4f,R:vec4f,U:vec4f,F:vec4f,sun:vec4f,
-    res:vec4f,misc:vec4f,fog:vec4f,look:vec4f,tint:vec4f,shw:vec4f,post:vec4f,me:vec4f,net:vec4f,ring:vec4f
+    res:vec4f,misc:vec4f,fog:vec4f,look:vec4f,tint:vec4f,shw:vec4f,post:vec4f,me:vec4f,net:vec4f,ring:vec4f,cl:vec4f,cu:vec4f
 };
 // cam.w time. dcam: how far the camera has moved, .w seconds since. R,U: half the picture wide and high at distance 1. misc:
 // frame, kind of land, water level, snow line
@@ -78,7 +78,8 @@ struct Frame {
 // fog: density, height it thins out over, level it lies at, turbidity. look: streak length, rush, veil, exposure. shw: which two
 // kinds of tree grow here, share of gold in autumn, .w always 1 (see ONE). me: .w metres from the player to the ground. net: the
 // net of the land (see MESH in gpu.js): how far the finest squares reach, m, points along the side of a square. .zw the middle of
-// the landing place, x z. ring: how far off trees are still drawn one by one
+// the landing place, x z. ring: how far off trees are still drawn one by one. cl: the picture of the shade the clouds throw: its
+// corner, x z, how wide it is, m, and how much of the light they take. cu.x: how wide a dot of the picture of all shade is, m
 @group(0) @binding(0) var<uniform> F:Frame;
 const PI=3.14159265;
 // always 1, but the compiler cannot know that: a loop up to a multiple of it stays a loop. Written out in full, the ground took
@@ -205,18 +206,24 @@ ${ENC}
 }
 override STEP:f32=3.; override REACH:i32=9; @group(0) @binding(3) var<uniform> from_:vec4u;
 fn H(p:vec2i)->f32{let v=textureLoad(a,clamp(p,vec2i(0),vec2i(textureDimensions(a))-1),0);return hs(v).x;}
-// slope of the ground and how much of the sky it sees
+// slope of the ground, how much of the sky it sees, and whether it stands out (1) or lies in a hollow (-1), measured over some 18
+// and some 75 m
 @compute @workgroup_size(8,8) fn slope(@builtin(global_invocation_id) g_:vec3u) {
   let g=g_.xy+from_.xy; let p=vec2i(g); let h=H(p);
   let gx=(H(p+vec2i(1,0))-H(p-vec2i(1,0)))*2.+H(p+vec2i(1,1))+H(p+vec2i(1,-1))-H(p+vec2i(-1,1))-H(p+vec2i(-1,-1));
   let gz=(H(p+vec2i(0,1))-H(p-vec2i(0,1)))*2.+H(p+vec2i(1,1))+H(p+vec2i(-1,1))-H(p+vec2i(1,-1))-H(p+vec2i(-1,-1));
   let n=normalize(vec3f(-gx/(8.*STEP),1.,-gz/(8.*STEP)));
-  var o_=0.;
+  var o_=0.; var c=vec4f(0.);
   for(var i=0;i<12;i++) {
     let q=f32(i)*.5236+f32((p.x*7+p.y*13)&15)*.0327; let d=vec2f(cos(q),sin(q)); var m=0.; var r=1.5;
-    for(var k=0;k<REACH;k++){let t=(H(p+vec2i(round(d*r)))-h)/(r*STEP);m=max(m,t);r*=1.62;} o_+=1.-m/sqrt(1.+m*m);
+    
+    for(var k=0;k<REACH;k++) {
+      let t=(H(p+vec2i(round(d*r)))-h)/(r*STEP); m=max(m,t); let e=log(r*STEP/vec2f(18.,75.))/.45; let w=exp(-e*e);
+      c+=vec4f(w*t,w); r*=1.62;
+    }
+    o_+=1.-m/sqrt(1.+m*m);
   }
-  textureStore(o,g,vec4f(n.x,n.z,o_/12.,0.));
+  let q=-c.xy/max(c.zw,vec2f(3.)); textureStore(o,g,vec4f(n.x,n.z,o_/12.,clamp(q.x*2.2+q.y*2.2,-1.,1.)));
 }
 @compute @workgroup_size(8,8) fn half2(@builtin(global_invocation_id) g:vec3u) {
   var s=vec4f(0.); for(var i=0u;i<4u;i++){s+=textureLoad(a,g.xy*2u+vec2u(i&1u,i>>1u),0);} textureStore(o,g.xy,s*.25);
@@ -269,6 +276,7 @@ export const SCENE =
 @group(0) @binding(14) var<storage,read> amb:array<vec4f,8>; @group(0) @binding(15) var tZ:texture_2d<f32>;
 @group(0) @binding(16) var tW:texture_2d_array<f32>; @group(0) @binding(17) var tSh:texture_depth_2d_array;
 @group(0) @binding(18) var tP:texture_2d_array<f32>; @group(0) @binding(19) var tQ:texture_2d<f32>;
+@group(0) @binding(25) var tTs:texture_2d<f32>; @group(0) @binding(26) var tCl:texture_2d<f32>;
 struct Out{@location(0) c:vec4f,@location(1) v:vec2f};
 fn vel(cp:vec4f,pp:vec4f)->vec2f{return (cp.xy/cp.w-pp.xy/pp.w)*vec2f(.5,-.5);}
 fn T(h:f32,mu:f32)->vec3f{return textureSampleLevel(tT,sL,toUV(RG+max(h,.02),mu),0.).rgb;}
@@ -306,29 +314,39 @@ fn nor(p:vec2f,l:f32)->vec4f {
   return o;
 }
 // is the sun there? first the mountains, then what stands close by
-fn shLand(p:vec3f)->f32{let s=lay(p.xz).y;return smoothstep(-1.3,2.3,p.y-s);}
+fn shHill(p:vec3f)->f32{let s=lay(p.xz).y;return smoothstep(-1.3,2.3,p.y-s);}
+// how much of the light the clouds let through. their shade has been painted once (fsC in SKY), seen from the sun, and drifts
+// with them
+fn open(p:vec3f)->f32 {
+  let q=p.xz+F.sun.xz*((F.R.w-p.y)/F.sun.y)+F.cam.w*vec2f(5.,2.);
+  return 1.-F.cl.w*textureSampleLevel(tCl,sL,(q-F.cl.xy)/F.cl.z,0.).r;
+}
+fn shLand(p:vec3f)->f32{let s=shHill(p);if(s<=0.){return 0.;}return s*open(p);}
 // the same for the ground itself, with a soft edge: first every point of the map near by is asked whether it lies in the sun,
 // then the answers are blended. the other way round the edge would run in steps from point to point. foot: metres a dot of the
 // picture covers
 fn shSoft(p:vec3f,foot:f32)->f32 {
-  let k=rim(p.xz)*(1.-smoothstep(CELL*.8,CELL*2.,foot)); var r=0.; if(k<1.){r=shLand(p);} if(k<=0.){return r;} let q=p.xz/CELL;
+  let k=rim(p.xz)*(1.-smoothstep(CELL*.8,CELL*2.,foot)); var r=0.; if(k<1.){r=shHill(p);} if(k<=0.){return r*open(p);}
+  let q=p.xz/CELL;
   let i=floor(q); let f=q-i; var s=0.;
   for(var j=0;j<16*ONE();j++) {
     let o=vec2i(j&3,j>>2u)-1; let e=abs(vec2f(o)-f); let u=max(2.-e,vec2f(0.));
     let w=select(u*u*u,4.-e*e*(6.-3.*e),e<vec2f(1.))/6.;
     let v=hs(textureLoad(tH,clamp(vec2i(i)+o,vec2i(0),vec2i(i32(FINE)-1)),0)); s+=w.x*w.y*smoothstep(-1.3,2.3,v.x+.9-v.y);
   }
-  return mix(r,s,k);
+  return mix(r,s,k)*open(p);
 }
-fn shMap(rel:vec3f,n:vec3f,px:vec2f)->f32 {
-  let r=rel+n*.08; let a=(F.la*vec4f(r,1.)).xyz; let e=max(abs(a.x),abs(a.y)); var s=1.; let j=ign(px)*6.2832;
-  if(e<.96&&a.z<1.) {
+// what stands about throws its shade into three pictures: a sharp one of the next 50 m, one of the next 600, and one of
+// everything, painted once. this looks into the first two, .y: how much they have to say here
+fn shNear(rel:vec3f,n:vec3f,px:vec2f)->vec2f {
+  if(dot(rel,rel)>4.4e5){return vec2f(1.,0.);} let r=rel+n*.03; let a=(F.la*vec4f(r,1.)).xyz; let e=max(abs(a.x),abs(a.y)); var s=1.; let j=ign(px)*6.2832;
+  if(e<.80+.16*ign(px+17.)&&a.z<1.) {
     s=0.;
     for(var i=0;i<8;i++) {
       let q=j+f32(i)*2.4; let o=vec2f(cos(q),sin(q))*sqrt((f32(i)+.5)/8.)*1.9/2048.;
-      s+=textureSampleCompareLevel(tSh,sC,a.xy*vec2f(.5,-.5)+.5+o,0,a.z-.0006);
+      s+=textureSampleCompareLevel(tSh,sC,a.xy*vec2f(.5,-.5)+.5+o,0,a.z-.00012);
     }
-    s/=8.; return s;
+    return vec2f(s/8.,1.);
   }
   let b=(F.lb*vec4f(rel+n*.5,1.)).xyz; let f=max(abs(b.x),abs(b.y));
   if(f<.98&&b.z<1.) {
@@ -337,10 +355,20 @@ fn shMap(rel:vec3f,n:vec3f,px:vec2f)->f32 {
       let q=j+f32(i)*2.4; let o=vec2f(cos(q),sin(q))*sqrt((f32(i)+.5)/6.)*1.6/2048.;
       s+=textureSampleCompareLevel(tSh,sC,b.xy*vec2f(.5,-.5)+.5+o,1,b.z-.0012);
     }
-    s=mix(s/6.,1.,smoothstep(.8,.98,f));
+    return vec2f(s/6.,1.-smoothstep(.62,.96,f));
   }
-  return s;
+  return vec2f(1.,0.);
 }
+// the third one. foot: how wide a dot of the picture is there, m
+fn shWide(p:vec2f,foot:f32)->f32 {
+  let k=rim(p); if(k<=0.){return 1.;} return 1.-.94*k*textureSampleLevel(tTs,sL,p/SIZE,max(log2(foot/F.cu.x),0.)).r;
+}
+fn footAt(rel:vec3f)->f32{return length(rel)*2.*length(F.U.xyz)/F.res.y;}
+fn shMap(rel:vec3f,n:vec3f,px:vec2f)->f32 {
+  let a=shNear(rel,n,px); if(a.y>=1.){return a.x;} return mix(shWide(rel.xz+F.cam.xz,footAt(rel)),a.x,a.y);
+}
+// for what stands there itself: far off it must not lie in its own shade
+fn shOwn(rel:vec3f,n:vec3f,px:vec2f)->f32{let a=shNear(rel,n,px);return mix(1.,a.x,a.y);}
 // the photo of a real place, near one over far one (layer 0). the near one lies in the same stack, or by itself where it is
 // finer. dx dy: how wide a dot of the picture is there
 fn photoG(p:vec2f,dx:vec2f,dy:vec2f)->vec3f {
@@ -376,12 +404,14 @@ fn hn(p:vec2f,l:f32)->vec4f {
 struct Hx{c:vec3f,n:vec3f};
 fn hx(l:i32,uv:vec2f,dx:vec2f,dy:vec2f,turn:f32,K:f32)->Hx {
   let H=hexes(uv*K); var w=pow(H.w,vec3f(5.)); w/=w.x+w.y+w.z; var o=Hx(vec3f(0.),vec3f(0.)); var W=0.;
+  // some pictures lean as a whole. turned another way in every cell, that would show as a honeycomb in low light
+  let lean=textureSampleLevel(tDn,sW,vec2f(.5),l,12.).rg;
   for(var k=0;k<3*ONE();k++) {
     let wk=select(select(w.z,w.y,k==1),w.x,k==0); if(wk<.02){continue;} let id=hexId(H,k); let h=h4(id,l+9);
     let a=(h.x-.5)*6.2831853*turn; let c=cos(a); let s=sin(a); let R=mat2x2f(c,s,-s,c); let m=vec2f(select(1.,-1.,h.y>.5),1.);
     let v=vec2f(id); let ce=vec2f(v.x+.5*v.y,.8660254*v.y)/K;
     let t=R*(m*(uv-ce))+h.zw*7.; let gx=R*(m*dx); let gy=R*(m*dy); let C=textureSampleGrad(tD,sW,t,l,gx,gy).rgb;
-    let q=textureSampleGrad(tDn,sW,t,l,gx,gy); let e=vec2f(q.r*2.-1.,1.-q.g*2.); let g=m*(transpose(R)*e); let u=wk*(.15+q.b*q.b);
+    let q=textureSampleGrad(tDn,sW,t,l,gx,gy); let e=vec2f(q.r-lean.r,lean.g-q.g)*2.; let g=m*(transpose(R)*e); let u=wk*(.15+q.b*q.b);
     o.c+=u*C*(.86+.28*fract(h.x*17.)); o.n+=u*vec3f(g.x,-g.y,q.b); W+=u;
   }
   o.c/=W; o.n/=W; return o;
@@ -430,7 +460,7 @@ fn bladeC(p:vec3f)->vec3f {
   c=mix(c,c*vec3f(1.35,1.02,.55),smoothstep(.35,.7,textureSampleLevel(tZ,sW,p.xz/310.,0.).b));
   return mix(vec3f(lum(c)),c,.95)*select(vec3f(.92,.84,.60),vec3f(.66,.76,.56),kind==2);
 }
-fn sunC(y:f32)->vec3f{return E0*T(y*.001,F.sun.y);}
+fn sunC(y:f32)->vec3f{return E0*vec3f(1.07,1.01,.92)*T(y*.001,F.sun.y);}
 fn ggx(n:vec3f,v:vec3f,l:vec3f,r:f32,f0:f32)->f32 {
   let h=normalize(v+l); let a=r*r; let nh=sat(dot(n,h)); let d=nh*nh*(a*a-1.)+1.; let nl=sat(dot(n,l)); let nv=abs(dot(n,v))+1e-4;
   let k=(r+1.)*(r+1.)/8.; let g=1./((nv*(1.-k)+k)*(nl*(1.-k)+k)*4.);
@@ -626,7 +656,7 @@ fn crowns(p:vec2f,s:f32)->vec4f {
 @fragment fn fs(i:V)->Out {
   let p=i.rel+F.cam.xyz; let d=length(i.rel); let v=-i.rel/d; let dx=dpdx(i.rel); let dy=dpdy(i.rel);
   let near=1.-smoothstep(260.,520.,d); let lx=length(dx); let ly=length(dy); let foot=max(lx,ly);
-  let fine=mix(foot,min(lx,ly),.55); let kind=i32(F.misc.y);
+  let fine=mix(foot,min(lx,ly),.8); let kind=i32(F.misc.y);
   let b=nor(p.xz,clamp(log2(foot/CELL)+.3,0.,f32(textureNumLevels(tN))-1.));
   var n=normalize(vec3f(b.x,sqrt(max(.01,1.-b.x*b.x-b.y*b.y)),b.y)); let ny=n.y; let n0=n;
   let nb=nor(p.xz,clamp(max(log2(foot/CELL)+.3,log2(12./CELL)),0.,f32(textureNumLevels(tN))-1.)); var ao=b.z; var hol=0.;
@@ -665,13 +695,13 @@ fn crowns(p:vec2f,s:f32)->vec4f {
       pgy-=hd*(dy.y+dot(e.xz,dy.xz)/e.y);
       // and where they would still be drawn out, they are laid on from the side
       let gn=cross(dx,dy);
-      if(abs(pgx.x*pgy.y-pgx.y*pgy.x)<.42*length(gn)) {
+      if(abs(pgx.x*pgy.y-pgx.y*pgy.x)<(.70+(z2.b-.5)*.3)*length(gn)) {
         let t=side(gn.xz).a; pg=vec2f(dot(p.xz,t),p.y); pgx=vec2f(dot(dx.xz,t),dx.y); pgy=vec2f(dot(dy.xz,t),dy.y);
       }
     }
     if(cliff<1.) {
       // meadow and scree. finer and finer: hollows, tufts, blades
-      let e1=max(foot,.35); let l1=clamp(log2(fine*12.),0.,8.); let t1=hn(p.xz/21.,l1); let t3=hn((p.xz+F.sun.xz*e1)/21.,l1);
+      let e1=max(foot,.35); let l1=clamp(log2(fine*12.),0.,8.); let t1=hn(pg/21.,l1); let t3=hn((pg+F.sun.xz*e1)/21.,l1);
       let u5=mat2x2f(.8,.6,-.6,.8)*pg/5.3; let t2=hn(u5,clamp(log2(fine*48.),0.,8.));
       let S=sward(p,n0,b.z,mix(wide,mid,.4),(t2.rg-.5)*7.+(t1.rg-.5)*9.); let V=veg*(1.-wood);
       // from the air: turf, stones. where the dots of the picture are larger than the tufts, the photo is enough
@@ -688,12 +718,13 @@ fn crowns(p:vec2f,s:f32)->vec4f {
           gr=mix(gr,mix(1.,lum(g1.c)/max(lum(mean(2)),.02),mix(.55,1.,max(S.bare,S.heath))),v2); gn=mix(gn,g1.n.xy*.8,v2);
         }
       }
-      let a1=1.-smoothstep(.5,2.4,fine); let a2=1.-smoothstep(.12,.6,fine); gr*=1.+(t1.r-.5)*.62*a1+(t2.g-.5)*.62*a2;
+      let a1=1.-smoothstep(.5,2.4,fine); let a2=1.-smoothstep(.12,.6,fine); let tf=mix(.32,1.,smoothstep(.05,.55,V));
+      gr*=1.+((t1.r-.5)*.95*a1+(t2.g-.5)*.85*a2)*tf;
       // paths trodden by cattle along the slope, one above the other
       let hang=smoothstep(.945,.86,ny)*smoothstep(.62,.72,ny)*V*smoothstep(.46,.62,z2.a*.5+zz.b*.5);
       let step_=fract(p.y/1.05+(t1.b-.5)*2.6+(z2.b-.5)*5.); let show=1.-smoothstep(.12,.42,fine);
       gr*=1.-.30*hang*show*smoothstep(.55,.95,step_);
-      gr*=1.+(t1.r-t3.r)*1.5*(1.-F.sun.y)*a1; gr=mix(1.,gr,a0);
+      gr*=1.+(t1.r-t3.r)*2.6*tf*(1.-F.sun.y)*a1; gr=mix(1.,gr,a0);
       var fc=mix(ph,tinted(ph,S),V)*clamp(pow(max(gr,.02),1.35),.28,2.3);
       // tufts beside tufts, each with a lit and a shaded side. close together where it is lush, far apart in the dry
       var tl=vec3f(0.); let tu=(1.-smoothstep(.11,.42,fine))*V;
@@ -741,7 +772,7 @@ fn crowns(p:vec2f,s:f32)->vec4f {
         }
         q=clamp(mix(vec3f(lum(q)),q,.35),vec3f(.2),vec3f(2.5)); fc*=mix(vec3f(1.),q,.85*nr); gn=mix(gn,qn*1.2,.8*nr);
       }
-      ao*=1.-.35*wood*(1.-t1.r); alb=fc; pn=vec3f(gn.x,0.,-gn.y)*1.05+tl; thin=veg*(1.-cliff)*(1.-snowy);
+      ao*=1.-.35*wood*(1.-t1.r); alb=fc; pn=vec3f(gn.x,0.,-gn.y)*1.5+tl; thin=veg*(1.-cliff)*(1.-snowy);
     }
     if(cliff>0.) {
       let W=rockWall(p,n0,nb.xy,dx,dy,d,fine,wide,1.,zz,z2); let tq=vec2f(p.x*.8+p.z*.6,p.y)/2.3;
@@ -841,10 +872,12 @@ fn crowns(p:vec2f,s:f32)->vec4f {
     }
   }
   // snow
+  var white=0.;
   if(F.misc.w<9000.) {
     let ln=F.misc.w+(z3.r-.5)*520.+(zz.r-.5)*240.;
     let hold=ny+(z2.r-.5)*.17+(zz.b-.5)*.13+hol*.16-dot(n0.xz,F.sun.xz)*.10+(n.y-n0.y)*.30;
     let sn=smoothstep(ln-150.,ln+230.,p.y+(soil-.5)*300.)*smoothstep(.565,.665,hold);
+    white=sn;
     if(sn>0.) {
       let s1=hx(5,p.xz/6.,dx.xz/6.,dy.xz/6.,1.,2.); let s2=hx(5,p.xz/41.,dx.xz/41.,dy.xz/41.,1.,2.);
       // wind has combed it
@@ -868,14 +901,23 @@ fn crowns(p:vec2f,s:f32)->vec4f {
     }
   }
   n=normalize(n+pn*mix(.85,.55,vf)*(1.-stand));
-  let nl=dot(n,F.sun.xyz); var sh=shSoft(p+vec3f(0.,1.2*n0.y,0.),foot); if(sh>0.&&d<420.){sh*=shMap(i.rel,n0,i.p.xy);}
+  // what stands out is dry and light, hollows are moist and dark. and the light picks out the lie of the land a little more than
+  // it would by itself, as on a good map
+  let up=b.w*(1.-lake); let bare=1.-.75*max(snowy,white);
+  alb*=mix(vec3f(1.),select(select(vec3f(.50,.58,.54),vec3f(.62,.53,.49),kind==1),vec3f(1.42,1.35,1.22),up>0.),abs(up)*bare); ao=pow(ao,1.35)*(1.+.35*bare*min(up,0.));
+  n=normalize(vec3f(n.x*1.5,n.y,n.z*1.5));
+  let nl=dot(n,F.sun.xyz); var sh=shSoft(p+vec3f(0.,1.2*n0.y,0.),foot);
+  if(sh>0.) {
+    var a=shNear(i.rel,n0,i.p.xy);
+    if(a.y<1.){a.x=mix(1.-.94*inn*textureSampleGrad(tTs,sW,p.xz/SIZE,dx.xz/SIZE,dy.xz/SIZE).r,a.x,a.y);} sh*=a.x;
+  }
   sh*=smoothstep(-.10,.12,dot(n0,F.sun.xyz)+.06)*rsh;
-  let Es=sunC(p.y); var L=alb*(Es*sh*max((nl+wrap)/(1.+wrap),0.)/PI+ambient(n)*mix(ao,1.,.06));
+  let Es=sunC(p.y); var L=alb*(Es*sh*max((nl+wrap)/(1.+wrap),0.)/PI+ambient(n)*vec3f(.80,.86,.96)*mix(ao,1.,.06));
   // light that goes once through the grass, and into the snow
   L+=alb*Es*sh*thin*.17*pow(sat(dot(-v,F.sun.xyz)*.5+.5),3.)*vec3f(1.2,1.05,.4);
   if(sh>0.){L+=Es*sh*ggx(n,v,F.sun.xyz,rough,.035);}
   // sunlit slopes throw light into the shade opposite them
-  L+=alb*Es*F.tint.rgb*(.052*(1.-sh)*sat(.7-dot(n,F.sun.xyz))+.020*sat(.45-n.y))*ao;
+  L+=alb*Es*F.tint.rgb*(select(.052,.15,kind==1)*(1.-sh)*sat(.7-dot(n,F.sun.xyz))+.020*sat(.45-n.y))*ao;
   if(lake>0.){let r=reflect(-v,n);L=mix(L,skyL(normalize(vec3f(r.x,max(r.y,.02),r.z))),lake*(.02+.98*pow(1.-sat(dot(n,v)),5.)));}
   return Out(vec4f(L,1.),vel(i.cp,i.pp));
 }
@@ -897,20 +939,29 @@ fn fb(p:vec2f)->f32 {
 const CTOP=1700.;
 // lumps in space: r round ones that hang together, g smaller ones, b smaller still, a: soft and wide
 @group(1) @binding(0) var tL:texture_3d<f32>;
-fn cover(q:vec2f)->f32 {
-  let c=textureSampleLevel(tL,sW,vec3f(q.x/31000.,.31,q.y/31000.),0.).a*.68
-    +textureSampleLevel(tL,sW,vec3f(q.x/9700.,.77,q.y/9700.),0.).a*.32;
+// how much cloud there is over a place. bent and turned, or the squares show on which the lumps are laid out
+fn cover(a:vec2f)->f32 {
+  let q=a+(vec2f(textureSampleLevel(tL,sW,vec3f(a.x,3900.,a.y)/9100.,0.).a,textureSampleLevel(tL,sW,vec3f(a.x,7300.,a.y)/9100.,0.).a)-.5)*5200.;
+  let c=textureSampleLevel(tL,sW,vec3f(dot(q,vec2f(.88,.47)),0.,dot(q,vec2f(-.47,.88)))/31000.+vec3f(0.,.31,0.),0.).a*.68
+    +textureSampleLevel(tL,sW,vec3f(dot(q,vec2f(.6,-.8)),0.,dot(q,vec2f(.8,.6)))/9700.+vec3f(0.,.77,0.),0.).a*.32;
   return smoothstep(0.,1.,(c-mix(.62,.40,F.U.w))/.15);
 }
 fn heap(p:vec3f,fine:bool)->f32 {
-  let h=(p.y-F.R.w)/CTOP; if(h<=0.||h>=1.){return 0.;} let q=p.xz+vec2f(F.cam.w*5.,F.cam.w*2.); let c=cover(q);
-  if(c<=0.){return 0.;}
+  let h=(p.y-F.R.w)/CTOP; if(h<=0.||h>=1.){return 0.;} let q=p.xz+vec2f(F.cam.w*5.,F.cam.w*2.);
+  let w=vec3f(q.x,p.y*1.15,q.y); let l=textureSampleLevel(tL,sW,w/4100.,0.);
+  // the lumps push it aside, more the higher up, or it would stand there like a row of columns
+  let c=cover(q+(l.ra-.45)*2400.*h); if(c<=0.){return 0.;}
   // a level floor, swelling upward. first the large lumps, then smaller ones are cut out of their edges
-  let w=vec3f(q.x,p.y*1.15,q.y); let l=textureSampleLevel(tL,sW,w/4100.,0.); let body=l.r*.55+l.g*.45; let up=mix(.30,1.05,c);
+  let body=l.r*.55+l.g*.45; let up=mix(.30,1.05,c);
   let g=smoothstep(0.,.035,h)*(1.-smoothstep(up*.45,up,h)); var a=body*g-(.84-c*.58); if(a<=0.){return 0.;}
   if(fine){let e=textureSampleLevel(tL,sW,w/1300.+.3,0.);a-=(1.-(e.g*.6+e.b*.4)*1.3)*.30*(1.-.75*sat(a*3.));}
   // the edge begins softly, and where there is hardly a cloud it is a breath and not a scrap
   let s=sat(a*6.); return s*s*(3.-2.*s)*smoothstep(.12,.55,c);
+}
+// the shade they throw, seen from the sun: q is where a ray comes out underneath them
+@fragment fn fsC(@builtin(position) q:vec4f)->@location(0) vec4f {
+  let g=F.cl.xy+q.xy/1024.*F.cl.z; let N=48.; let st=CTOP/F.sun.y/N; var a=0.; if(F.U.w<=0.){return vec4f(0.);}
+  for(var k=0.;k<N;k+=1.){a+=heap(vec3f(g.x,F.R.w,g.y)+F.sun.xyz*(k+.5)*st,true);} return vec4f(1.-exp(-a*st*.018));
 }
 fn clouds(d:vec3f,c0:vec3f,px:vec2f)->vec3f {
   var c=c0; if(d.y<.008){return c;} let co=dot(d,F.sun.xyz); let far=skyL(normalize(vec3f(d.x,.03,d.z)));
@@ -1026,8 +1077,18 @@ fn lightOf()->mat4x4f{if(LI==0u){return F.la;}return F.lb;}
 struct S{@builtin(position) p:vec4f,@location(0) uv:vec2f,@location(1) @interpolate(flat) l:i32};
 @vertex fn vsTS(i:IT)->S{return S(lightOf()*vec4f(stand(i),1.),i.uv,i32(i.b.y)*2);}
 @fragment fn fsTS(i:S){let a=textureSample(tW,sW,i.uv,i.l).a;if(i.uv.x>=0.&&a<.4){discard;}}
-fn leafy(alb:vec3f,n:vec3f,rel:vec3f,ao:f32,px:vec2f)->vec3f {
-  let p=rel+F.cam.xyz; let v=normalize(-rel); var sh=shLand(p+vec3f(0.,1.,0.)); if(sh>0.){sh*=shMap(rel,n*2.,px);}
+// up: how high on the tree, 0..1. far off nobody asks for every branch: the more shade lies on the ground round a tree, the less
+// light gets down between its neighbours
+fn leafy(alb:vec3f,n:vec3f,rel:vec3f,ao:f32,px:vec2f,up:f32)->vec3f {
+  let p=rel+F.cam.xyz; let v=normalize(-rel); var sh=shLand(p+vec3f(0.,1.,0.));
+  if(sh>0.) {
+    var a=shNear(rel,n*2.,px);
+    if(a.y<1.) {
+      let k=rim(p.xz); var D=0.; if(k>0.){D=k*textureSampleLevel(tTs,sL,p.xz/SIZE,log2(14./F.cu.x)).r;}
+      if(k<1.){D+=(1.-k)*.85*outer(p.xz).x;} a.x=mix(pow(clamp(1.3-1.3*D,.02,1.),(1.-up)*(1.-up)*1.6),a.x,a.y);
+    }
+    sh*=a.x;
+  }
   let Es=sunC(p.y); let nl=dot(n,F.sun.xyz);
   return alb*(Es*sh*(max(nl*.80+.20,0.)/PI*mix(.25,1.,ao)+vec3f(1.05,1.15,.42)*.17*pow(sat(dot(-v,F.sun.xyz)),3.)*ao)+ambient(n)
     *ao*.90);
@@ -1061,7 +1122,7 @@ fn green(k:f32,slot:f32)->vec3f {
     let rr=sat(i.k.z/(.235*pow(max(1.-i.k.y,0.),.8)+.025)); ao=.10+.95*rr*sqrt(rr);
     if(i.uv.x>=0.){alb*=mix(vec3f(.80,.88,1.),vec3f(1.22,1.16,.92),rr*rr);}
   }
-  ao*=mix(1.,length(i.n),step(0.,i.uv.x)); return Out(vec4f(leafy(alb,n,i.rel,ao,i.p.xy),1.),vel(i.cp,i.pp));
+  ao*=mix(1.,length(i.n),step(0.,i.uv.x)); return Out(vec4f(leafy(alb,n,i.rel,ao,i.p.xy,i.k.y),1.),vel(i.cp,i.pp));
 }
 // far off a tree is a picture of itself, taken from one of four heights
 @vertex fn vsB(@builtin(vertex_index) vi:u32,@location(3) a:vec4f,@location(4) b:vec4f)->V {
@@ -1081,7 +1142,7 @@ fn green(k:f32,slot:f32)->vec3f {
   let n=normalize(R*m.x+U*m.y+tt*m.z); let ao=clamp(.25+q.b*.9,.0,1.);
   var alb=green(i.k.x,i.k.w)*(.30+1.25*q.b);
   if(dead(i.k.x,i.k.w)){if(t.a<.55+.4*ign(i.p.xy+9.)){discard;}alb=vec3f(.062,.055,.048)*(.4+q.b);}
-  return Out(vec4f(leafy(alb,n,i.rel+F.sun.xyz*5.,ao,i.p.xy),1.),vel(i.cp,i.pp));
+  return Out(vec4f(leafy(alb,n,i.rel+F.sun.xyz*5.,ao,i.p.xy,yy),1.),vel(i.cp,i.pp));
 }
 @vertex fn vsBS(@builtin(vertex_index) vi:u32,@location(3) a:vec4f,@location(4) b:vec4f)->S {
   let q=array<vec2f,6>(vec2f(-1.,-1.),vec2f(1.,-1.),vec2f(1.,1.),vec2f(-1.,-1.),vec2f(1.,1.),vec2f(-1.,1.))[vi]; let g=build(b.z);
@@ -1104,7 +1165,7 @@ fn green(k:f32,slot:f32)->vec3f {
   let l=i32(round(i.uv.z)); let t=textureSample(tW,sW,i.uv.xy,l); if(t.a<.22+.4*ign(i.p.xy)){discard;} let q=t.rgb/max(t.a,.05);
   let tt=normalize(i.n); let R=normalize(cross(vec3f(0.,1.,0.),tt)); let U=cross(tt,R); var m=vec3f(q.rg*2.-1.,0.);
   m.z=sqrt(max(.05,1.-dot(m.xy,m.xy))); let n=normalize(R*m.x+U*m.y+tt*m.z); let ao=clamp(.25+q.b*.9,.0,1.);
-  return Out(vec4f(leafy(i.k.rgb*(.55+.9*q.b),n,i.rel,ao,i.p.xy),1.),vel(i.cp,i.pp));
+  return Out(vec4f(leafy(i.k.rgb*(.55+.9*q.b),n,i.rel,ao,i.p.xy,1.-i.uv.y),1.),vel(i.cp,i.pp));
 }
 // stones and arches: the rock of the walls, laid on from three sides
 struct IR{@location(0) p:vec3f,@location(1) n:vec3f,@location(3) a:vec4f,@location(4) b:vec4f};
@@ -1141,10 +1202,23 @@ fn tri3(l:i32,p:vec3f,n:vec3f,s:f32)->mat2x3f {
   if(F.misc.w<9000.) {
     let sn=smoothstep(F.misc.w-100.,F.misc.w+200.,p.y)*smoothstep(.55,.75,n.y+a[1].y*.2); alb=mix(alb,vec3f(.86,.885,.93),sn);
   }
-  n=normalize(n+a[1]*.9+e[1]*.5); var sh=shLand(p+vec3f(0.,select(.6,14.,big),0.)); if(d<420.){sh*=shMap(i.rel,n0,i.p.xy);}
+  n=normalize(n+a[1]*.9+e[1]*.5); var sh=shLand(p+vec3f(0.,select(.6,14.,big),0.)); if(sh>0.){sh*=shOwn(i.rel,n0,i.p.xy);}
   let Es=sunC(p.y);
   let L=alb*(Es*sh*max(dot(n,F.sun.xyz),0.)/PI+ambient(n)*mix(.45,1.,sat(n0.y*.5+.6)))+Es*sh*ggx(n,v,F.sun.xyz,.8,.035);
   return Out(vec4f(L,1.),vel(i.cp,i.pp));
+}
+@vertex fn vsAll(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {
+  return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,0.,1.);
+}
+// the shade of everything that stands on the inner square, painted once, piece by piece: every dot of the ground asks a shadow
+// map of the piece
+@fragment fn fsAll(@builtin(position) q:vec4f)->@location(0) vec4f {
+  let g=q.xy*F.cu.x; let n=nor(g,0.); let p=vec3f(g.x,lay(g).x,g.y)+vec3f(n.x,sqrt(max(.02,1.-n.x*n.x-n.y*n.y)),n.y)*.4;
+  let b=(F.lb*vec4f(p-F.cam.xyz,1.)).xyz; var s=0.;
+  for(var i=0;i<9;i++) {
+    let o=(vec2f(f32(i%3),f32(i/3))-1.)*F.cu.y; s+=textureSampleCompareLevel(tSh,sC,b.xy*vec2f(.5,-.5)+.5+o,1,b.z-.0003);
+  }
+  return vec4f(1.-s/9.);
 }
 // taking the pictures of a tree
 struct P{@builtin(position) p:vec4f,@location(0) uv:vec2f,@location(1) n:vec3f,@location(2) q:vec3f};
@@ -1466,7 +1540,7 @@ fn agx(c0:vec3f)->vec3f {
     .0792237451477643,.0791661274605434,.879142973793104);
   var c=m*max(c0,vec3f(1e-7)); c=clamp((log2(max(c,vec3f(1e-10)))+12.47393)/16.5,vec3f(0.),vec3f(1.)); let x2=c*c; let x4=x2*x2;
   c=15.5*x4*x2-40.14*x4*c+31.96*x4-6.868*x2*c+.4298*x2+.1191*c-.00232;
-  let l=lum(c); c=pow(max(c,vec3f(0.)),vec3f(1.16,1.18,1.20)); c=mix(vec3f(lum(c)),c,1.24);
+  let l=lum(c); c=pow(max(c,vec3f(0.)),vec3f(1.33,1.35,1.37))*1.06; c=mix(vec3f(lum(c)),c,1.27);
   let n=mat3x3f(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,
     -.0990297440797205,-.0989611768448433,1.15107367264116);
   return clamp(n*c,vec3f(0.),vec3f(1.));
@@ -1503,7 +1577,7 @@ fn sunSeen()->vec3f {
     }
   }
   c*=textureLoad(c_,vec2i(0),0).x*F.look.w*(1.-.34*pow(r2/(as_*as_*.25+.25),1.3));
-  c=agx(c*1.55);
+  c=agx(c*1.85);
   // warm lights, cool shade
   let l=lum(c); c=mix(c,c*vec3f(1.02,1.0,.965),smoothstep(.35,.95,l)); c=mix(c,c*vec3f(.975,1.,1.03),smoothstep(.35,.0,l)*.8);
   let gr=ign(i.p.xy*1.37+17.)+ign(i.p.yx*1.13+3.)-1.; c+=gr*.017*(1.-l*.6); c=mix(c,vec3f(1.,.955,.86),F.look.z);
@@ -1613,7 +1687,7 @@ fn at(i:I)->vec3f {
   else if(i.k.x<2.5){alb=wd*.45;} else if(i.k.x<3.5){alb=vec3f(.76,.77,.78)*(1.-.16*step(.95,fract(i.q.y/2.1)));ro=.42;}
   else if(i.k.x<4.5){alb=vec3f(.045,.047,.05);ro=.5;} else if(i.k.x<5.5){alb=vec3f(.50,.035,.02);ro=.3;}
   else{alb=vec3f(.012,.015,.02);ro=.12;}
-  var sh=shLand(p+vec3f(0.,1.5,0.)); if(sh>0.&&d<420.){sh*=shMap(i.rel,n0*2.,i.p.xy);} let Es=sunC(p.y);
+  var sh=shLand(p+vec3f(0.,1.5,0.)); if(sh>0.){sh*=shOwn(i.rel,n0*2.,i.p.xy);} let Es=sunC(p.y);
   let ao=mix(.6,1.,sat(i.q.y*.3+.2))*select(1.,.55,i.k.x>1.5&&i.k.x<2.5);
   var L=alb*(Es*sh*max(dot(n,F.sun.xyz),0.)/PI+ambient(n)*ao)+Es*sh*ggx(n,v,F.sun.xyz,ro,.04);
   if(ro<.2){let q=reflect(-v,n0);L+=skyL(normalize(vec3f(q.x,abs(q.y)+.03,q.z)))*(.06+.9*pow(1.-sat(dot(n0,v)),5.));}

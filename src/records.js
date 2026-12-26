@@ -38,6 +38,8 @@ export const flown = (place, line, { t, pts, m = 0 }, suit = '') => {
   if (suit && m) keep(key(...w), { ...record(...w), m: Math.max(medals(...w), m) });
   return q;
 };
+// has anybody ever come down from here on this computer?
+export const flew = () => COURSES.some(c => linesOf(c).some(l => record(c, l).pts || record(c, l).t));
 // the medal of a line: 0 none, 1 bronze, 2 silver, 3 gold. whoever came down before there were medals has bronze
 export const medals = (place, line) => {
   const b = record(place, line);

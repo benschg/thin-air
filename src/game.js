@@ -1,9 +1,10 @@
-// One flight: the jump, the line, the ground coming up, and how it ends.
+// One flight: the edge, the jump, the line, the ground coming up, and how it ends.
+import { Around } from './around.js';
 import { clamp, mix, sst, add, sub, mad, mul, dot, len, nrm, cross, damp, damp3, mix3, basis, mm, xfv } from './math.js';
 import { Flyer, pilot } from './flight.js';
 import { pose, blend, FLAT } from './pose.js';
 import { vn3 } from './noise.js';
-import { HOLE } from './things.js';
+import { under } from './arch.js';
 import { Puffs } from './puffs.js';
 import { Doll, groundAt, houseAt } from './ragdoll.js';
 import { windOf, air } from './wind.js';
@@ -14,6 +15,7 @@ import { late, tooLow, pulled, hop, hops, judge, beacon } from './spot.js';
 import { PULL, fires } from './canopy.js';
 import { Under } from './landing.js';
 import { landcam } from './landcam.js';
+import { waits, begins, jumps, onEdge, leaps, aside, waiting, edgecam, joins } from './edge.js';
 const AMBER = [0.95, 0.42, 0.08],
   TEAL = [0.1, 0.52, 0.58];
 const n1 = (t, k) => vn3(t, k * 7.3, k * 3.1) * 2 - 1;
@@ -155,15 +157,14 @@ export class Run {
       s: 0,
       side: 0,
       t: 0,
+      age: 0,
       clock: 0,
-      phase: 'fly',
       pts: 0,
       heat: 0,
       x: 1,
       skim: null,
       pops: [],
       near: { d: 3, n: [0, 1, 0], k: 'ground', under: 3 },
-      tau: 1.5,
       mateDone: null,
       done: null,
       crash: null,
@@ -203,11 +204,25 @@ export class Run {
     this.body = new Body(this.J, h);
     this.mateBody = new Body(this.J, h);
     this.puffs.P = [];
-    const f = [Math.sin(h), 0, -Math.cos(h)];
-    for (const b of [this.body, this.mateBody]) b.leap(f);
-    this.cam = { c: add(mad(a, f, -5.2), [0, 1.9, 0]), F: f, R: [1, 0, 0], U: [0, 1, 0], fov: 74, d: f, roll: 0, v: [0, 0, 0] };
+    this.cam = { c: a, F: d, R: [1, 0, 0], U: [0, 1, 0], fov: 74, d, roll: 0, v: [0, 0, 0] };
     this.old = [null, null];
-    this.mateState();
+    waits(this);
+    this.around = new Around();
+    this.camera(0);
+  }
+  // ---------- the start (edge.js). a new flight stands on the edge and lives, but nothing happens until somebody can see it:
+  // begin() then sets it going, once. soon: he has seen the place before
+  begin(soon) {
+    begins(this, soon);
+  }
+  // he wants to jump: false when Juno has not gone yet. now: without going into his knees first
+  jump(now) {
+    return jumps(this, now);
+  }
+  // into the air. without begin() and jump() before it: at once, from the beginning of the line, Juno a little ahead (for
+  // pictures and tests)
+  leap() {
+    if (this.phase === 'edge') leaps(this);
   }
   // what he wears: seen at once, flown with from the next jump on
   wear(s, now) {
@@ -233,6 +248,8 @@ export class Run {
       b = O[k + 1],
       m = (this.mate = this.mate || {});
     m.p = mix3(a.p, b.p, f);
+    if (this.offM) this.offM.now = aside(this.offM, this.tau);
+    if (this.offM?.now) m.p = add(m.p, this.offM.now);
     m.v = mix3(a.v, b.v, f);
     for (const q of ['bank', 'q', 'open', 'g', 's']) m[q] = mix(a[q], b[q], f);
     m.speed = len(m.v);
@@ -240,18 +257,23 @@ export class Run {
   }
   step(dt, inp) {
     dt *= this.slow;
-    this.t += dt;
+    if (this.school) inp = this.school.steer(dt, inp);
+    this.age += dt;
     const L = this.land;
+    if (this.phase === 'edge') onEdge(this, dt, inp);
+    else this.t += dt;
     if (this.phase !== 'fly') this.fold = this.body.fold = 0;
-    // the rival keeps an eye on you: he waits a little, and he does not let go easily
-    if (this.phase !== 'idle') {
+    // the rival keeps an eye on you: she waits a little, and she does not let go easily
+    if (this.school && this.phase !== 'edge') this.school.mate(dt);
+    else if (this.tau >= 0) {
       const gap = this.s - this.mate.s;
-      this.tau += dt * clamp(1 + gap * 0.001, 0.9, 1.055);
+      this.tau += dt * clamp(1 + gap * 0.001, 0.9, 1.055) - waiting(this, dt);
       const was = this.mate.p;
       this.mateState();
       if (this.mateDone === null && this.mate.s >= L.finish)
-        this.mateDone = this.clock + (this.done !== null ? this.t - this.doneT : 0);
-      this.mateBody.hold(this.mate, dt, { t: this.t + 20 });
+        this.mateDone = this.phase === 'edge' ? this.edge : this.clock + (this.done !== null ? this.t - this.doneT : 0);
+      this.mateBody.hold(this.mate, dt, { t: this.age + 20 });
+      this.stands[1]?.fly(this.tau, this.mateBody, this.mate.p);
       if (!this.mate.gone) {
         this.mateSmoke += len(sub(this.mate.p, was));
         while (this.mateSmoke > 1.5) {
@@ -293,7 +315,7 @@ export class Run {
     }
     if (inp.a && !this.rolling && this.done === null && this.t > 2.2) {
       this.rolling = 1e-4;
-      this.rollDir = Math.abs(inp.x) > 0.15 ? Math.sign(inp.x) : Math.sign(f.bank) || 1;
+      this.rollDir = inp.roll || (Math.abs(inp.x) > 0.15 ? Math.sign(inp.x) : Math.sign(f.bank) || 1);
       this.rollNear = 99;
     }
     if (this.rolling) {
@@ -311,6 +333,8 @@ export class Run {
     }
     f.boost = this.rolling ? 0.62 : 1;
     f.wind = this.breeze(dt);
+    // he stood a little beside the place where the path begins: that is added, less and less, to where the flight has him
+    if (this.off) f.p = sub(f.p, this.off.now || this.off);
     f.step(dt, bank, clamp(q, -1, 1), this.near, this.auto ? 0 : clamp(inp.fold || 0, 0, 1));
     this.fold = f.fold;
     if (this.done === null) this.clock += dt;
@@ -325,6 +349,12 @@ export class Run {
     this.spinF = this.body.f;
     this.spinU = this.body.u;
     this.body.hold(f, dt, { t: this.t, arms: this.arms, buffet: sst(8, 1.5, g.d) * 0.35 });
+    if (this.off) {
+      const o = (this.off.now = aside(this.off, this.t));
+      if (o) f.p = add(f.p, o);
+      else this.off = null;
+    }
+    this.stands[0]?.fly(this.t, this.body, f.p);
     this.rush = damp(this.rush, sst(38, 72, v) * 0.7 + sst(14, 2, g.d) * 0.8, 3, dt);
     if (this.t > 3) {
       this.closest = Math.min(this.closest, g.d);
@@ -379,9 +409,7 @@ export class Run {
       } else quiet(this, dt);
       for (const [i, a] of L.arches.entries())
         if (s0 < a.s && this.s >= a.s && this.done === null) {
-          const d = sub(f.p, a.p),
-            x = d[0] * Math.cos(a.yaw) + d[2] * Math.sin(a.yaw);
-          if (Math.abs(x) < HOLE[0] + 4 && d[1] < HOLE[1] + 4) {
+          if (under(a, f.p)) {
             this.archN++;
             const p = this.add(1000, 'an arch');
             this.pop(i ? 'And the second' : 'Through the arch', `+${p.toLocaleString('en')}`);
@@ -428,7 +456,7 @@ export class Run {
         );
       }
     }
-    if (this.done === null && this.s >= L.finish) {
+    if (this.done === null && this.s >= L.finish && !this.school?.free) {
       this.done = this.clock;
       this.doneT = this.t;
       this.under0 = g.under;
@@ -482,6 +510,11 @@ export class Run {
     }
     return (this.wind = n);
   }
+  // how much wind there is to be heard, as a speed: some of it blows over the edge, and the rest he makes himself
+  get blow() {
+    const e = this.phase === 'edge' ? 1 : this.phase === 'fly' ? sst(2.4, 0.4, this.t) : 0;
+    return Math.max(this.me.speed, e * (15 + 3 * Math.sin(this.age * 0.8) + 2 * Math.sin(this.age * 2.1)));
+  }
   // standing on the edge, before the jump
   bodyAt(dt, arms) {
     const b = this.body;
@@ -507,6 +540,7 @@ export class Run {
   }
   // hit something: from here on he is limp (ragdoll.js), and when he lies still the game is over
   hit(n, k) {
+    if (this.school?.saves(k)) return;
     const f = this.me,
       L = this.land,
       a = this.body.f,
@@ -619,6 +653,11 @@ export class Run {
     this.sound?.('over');
   }
   camera(dt) {
+    this.around.undo(this.cam);
+    this.film(dt);
+    this.around.turn(this, dt);
+  }
+  film(dt) {
     const f = this.me,
       c = this.cam,
       L = this.land,
@@ -627,7 +666,8 @@ export class Run {
       p0 = [...c.c],
       T = this.t;
     let R, U, F;
-    const sh = this.shake * 0.05 + sst(45, 78, v) * 0.01 + sst(9, 1.5, this.near.d) * 0.016 * (this.phase === 'fly');
+    const sh =
+      this.shake * 0.05 + sst(45, 78, v) * 0.01 + sst(9, 1.5, this.near.d) * 0.016 * (this.phase === 'fly') * sst(1, 3, this.t);
     const jit = [n1(T * 17, 1) * sh, n1(T * 19, 2) * sh, n1(T * 15, 3) * sh * 0.8];
     if (this.phase === 'fly') {
       const vd = nrm(f.v);
@@ -649,7 +689,7 @@ export class Run {
         let e = mad(mad(mad(f.p, c.d, 3.5 + 0.5 * sst(30, 75, v)), u, 0.62), r, 0.85 + f.bank * 0.5);
         const g = L.near(e, 8);
         if (g.d < 0.9) e = mad(e, g.n, 0.9 - g.d);
-        c.c = T < 0.05 ? e : damp3(c.c, e, 40, dt);
+        c.c = c.e = T < 0.05 || !c.e ? e : damp3(c.e, e, 40, dt);
         F = nrm(sub(mad(mad(f.p, c.d, -0.4), u, 0.12), c.c));
         const r1 = nrm(cross(F, [0, 1, 0])),
           u1 = cross(r1, F);
@@ -663,7 +703,7 @@ export class Run {
         let e = mad(mad(mad(f.p, c.d, -dist), u, ht), r, -f.bank * 0.55);
         const g = L.near(e, 8);
         if (g.d < 0.9) e = mad(e, g.n, 0.9 - g.d);
-        c.c = T < 0.05 ? e : damp3(c.c, e, 40, dt);
+        c.c = c.e = T < 0.05 || !c.e ? e : damp3(c.e, e, 40, dt);
         const look = add(mad(f.p, vd, 11), [0, mix(3.3, 2.2, sst(0.45, 0.8, -vd[1])), 0]);
         F = nrm(sub(look, c.c));
         const r1 = nrm(cross(F, [0, 1, 0])),
@@ -736,7 +776,9 @@ export class Run {
       U = cross(R, F);
       c.fov = damp(c.fov, 60, 2, rt);
       c.d = F;
-    } else ({ R, U, F } = landcam(this, dt));
+    } else if (this.phase === 'edge') ({ R, U, F } = edgecam(this, dt));
+    else ({ R, U, F } = landcam(this, dt));
+    if (this.phase === 'fly') ({ F, U } = joins(this, F, U));
     F = nrm(add(F, add(mul(R, jit[0]), mul(U, jit[1]))));
     R = nrm(cross(F, U));
     U = cross(R, F);
@@ -759,15 +801,23 @@ export class Run {
           old: this.old[0],
           flutter: this.body.flut,
           air: this.body.air ?? 1,
-          t: this.t,
-          feet: this.phase === 'canopy' ? this.para.rig.feet : null,
+          t: this.age,
+          feet: this.phase === 'canopy' ? this.para.rig.feet : this.body.feet,
           loose: this.body.loose || 0,
           chute: this.para?.view(c.c),
           look: this.dress.look,
           parts: this.dress.parts,
         },
       ];
-    if (!this.mate.gone) pil.push({ bones: mt, old: this.old[1], flutter: this.mateBody.flut, air: 1, t: this.t + 9 });
+    if (!this.mate.gone)
+      pil.push({
+        bones: mt,
+        old: this.old[1],
+        flutter: this.mateBody.flut,
+        air: this.mateBody.air ?? 1,
+        t: this.age + 9,
+        feet: this.mateBody.feet,
+      });
     this.old = [me, mt];
     const d = sub(this.me.p, c.c),
       z = dot(d, c.F),

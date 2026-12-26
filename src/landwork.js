@@ -3,10 +3,14 @@ import { Land } from './land.js';
 import { Run } from './game.js';
 import { Wind } from './wind.js';
 import { middle } from './outside.js';
-onmessage = e => {
+import { fetched } from './fetched.js';
+onmessage = async e => {
   try {
     const [c, near, far, cover, things, info, ways = [info], ring] = e.data,
-      L = new Land(c, near, far, cover, things, info),
+      files = [near, far, cover, things].map((x, i) =>
+        typeof x === 'string' ? fetched(x, (...q) => postMessage({ got: [i, ...q] })) : x,
+      ),
+      L = new Land(c, ...(await Promise.all(files)), info),
       r = Object.create(Run.prototype);
     L.wind = new Wind(L);
     L.flights = ways.map(w => {

@@ -6,7 +6,7 @@
 import { clamp, mm } from './math.js';
 import { pose } from './pose.js';
 import { bump } from './noise.js';
-import { archField } from './things.js';
+import { archNear } from './arch.js';
 import { domeField } from './works.js';
 const STEP = 1 / 480,
   G = 9.81;
@@ -234,7 +234,7 @@ export class Doll {
     this.homes.length = 0;
     const H = L.houses;
     for (let o = 0; o < H.length; o += 6) if (Math.abs(H[o] - x) < 22 + r && Math.abs(H[o + 1] - z) < 22 + r) this.homes.push(o);
-    this.arch = L.arches.filter(a => Math.hypot(a.p[0] - x, a.p[2] - z) < 110);
+    this.arch = L.arches.filter(a => Math.hypot(a.p[0] - x, a.p[2] - z) < 150);
     this.dome = L.domes.filter(a => Math.hypot(a[0] - x, a[2] - z) < 80);
     this.nearT = this.t + 0.08;
   }
@@ -254,20 +254,9 @@ export class Doll {
       q.k = groundAt(L, x, h, z, n[1]);
     }
     for (const a of this.arch) {
-      const c = Math.cos(a.yaw),
-        s = Math.sin(a.yaw),
-        f = (x, y, z) => {
-          const dx = x - a.p[0],
-            dz = z - a.p[2];
-          return archField(dx * c + dz * s, y - a.p[1], -dx * s + dz * c, a.seed);
-        },
-        d = f(x, y, z);
-      if (d < q.d) {
-        const e = 0.3,
-          g = [f(x + e, y, z) - f(x - e, y, z), f(x, y + e, z) - f(x, y - e, z), f(x, y, z + e) - f(x, y, z - e)],
-          l = Math.hypot(...g) || 1;
-        q.d = d;
-        q.n = g.map(v => v / l);
+      const w = archNear(a, q.o, q.d);
+      if (w) {
+        [q.d, q.n] = w;
         q.k = 'arch';
       }
     }

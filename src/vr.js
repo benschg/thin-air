@@ -1,25 +1,28 @@
 // The flight in a headset: WebXR. You stand, your arms are the wings. What it looks like is in gl.js, how the arms steer in
 // arms.js.
 import { air } from './wind.js';
-import { bump } from './noise.js';
 import { drawn } from './cloth.js';
 import { Eyes } from './gl.js';
 import { Arms } from './arms.js';
 import { Run } from './game.js';
+import { ledge, since } from './edge.js';
 import { makeLand } from './land.js';
 import { join } from './outside.js';
 import { COURSES, linesOf } from './courses.js';
 import { result, early } from './result.js';
-import { ended, WORD, num } from './score.js';
+import { ended, WORD, num, TIME } from './score.js';
 import { path, wayNow } from './way.js';
 import { away, todo } from './spot.js';
 import { houseAt } from './ragdoll.js';
 import { Meter } from './meter.js';
-import { best, keep, record, medals, goals, MEDAL } from './records.js';
+import { best, keep, record, medals, goals, flew, MEDAL } from './records.js';
 import { tag, chosen } from './suits.js';
 import { suitRow, suitRows, suitBox, suitPage, suitsLeft } from './suitpage.js';
 import { LEVEL, faces } from './study.js';
 import { recorder } from './tell.js';
+import { Room } from './room.js';
+import { Hands, face } from './hands.js';
+import { Feel } from './feel.js';
 import {
   clamp,
   mix,
@@ -116,6 +119,45 @@ const SETTINGS = [
     ],
   ],
   [
+    'Numbers in flight',
+    'show',
+    'vr-show',
+    [
+      ['air', 'in the air'],
+      ['wrist', 'on the wrist only'],
+      ['none', 'none'],
+    ],
+  ],
+  [
+    'Arms steer',
+    'steer',
+    'vr-steer',
+    [
+      ['normal', 'normally'],
+      ['soft', 'softly'],
+      ['sharp', 'sharply'],
+    ],
+  ],
+  [
+    'Right stick turns',
+    'spins',
+    'vr-spin',
+    [
+      ['flow', 'smoothly'],
+      ['step', 'in steps'],
+    ],
+  ],
+  [
+    'Feeling in the hands',
+    'feels',
+    'vr-feel',
+    [
+      ['soft', 'soft'],
+      ['strong', 'strong'],
+      ['off', 'off'],
+    ],
+  ],
+  [
     'Horizon',
     'level_',
     'vr-level',
@@ -134,13 +176,26 @@ const SETTINGS = [
     ],
   ],
 ];
+const SCHOOL = ['churfirsten', 'rim']; // where the flight school is, PLACE in school.js
 const COIN = ['', '#c8814e', '#c3ccd6', '#ffc23d']; // bronze, silver, gold
-const HEAD = [0, 0.17, -0.58]; // where the eyes are in the pilot's own space
+export const LITE = /Android|Quest|Pico|OculusBrowser|Mobile/i.test(navigator.userAgent);
+export { Eyes };
+const STEER = { soft: 0.72, normal: 1, sharp: 1.35 };
+const NONE = { x: 0, y: 0, a: false };
+// a bone taken along by v
+const carried = (m, v) => {
+  for (let i = 0; i < 3; i++) m[12 + i] += v[i];
+  return m;
+};
 export class VR {
-  // o: {files(course) -> what a place is made of, infos, sound, img, pilot, say, end}
+  // o: {e: what draws, if it is there already, files(course) -> what a place is made of, infos, sound, img, pilot, say, end}
   constructor(o) {
     Object.assign(this, o);
     this.arms = new Arms();
+    this.feel = new Feel();
+    this.riser = [false, false]; // under the parachute: which hand holds the front riser, not the toggle
+    this.hung = 0; // 0: stands on his feet, 1: hangs from his shoulders
+    this.lean = [0, 0, 0]; // how far the body has followed the head from where it began
     this.state = 'load';
     for (const [, n, k, v] of SETTINGS) {
       const b = best(k);
@@ -150,6 +205,7 @@ export class VR {
     this.was = {};
     this.E = [0, 0, 0];
     this.psi = 0;
+    this.spin = this.rise = this.spun = 0; // where the right stick has turned the view to, how high it has taken one, how fast it turns
     this.pos0 = null;
     this.yaw0 = null;
     this.big = 0;
@@ -167,7 +223,7 @@ export class VR {
     this.spin = 0;
     this.row = 0;
     this.ms = 14;
-    this.lite = o.lite ?? /Android|Quest|Pico|OculusBrowser|Mobile/i.test(navigator.userAgent);
+    this.lite = o.lite ?? LITE;
   }
   async open(c) {
     this.next = c;
@@ -181,7 +237,7 @@ export class VR {
       this.hidden = s.visibilityState !== 'visible';
       this.sound.volume(this.hidden ? 0 : 0.9);
     });
-    const e = (this.e = new Eyes({ lite: this.lite })),
+    const e = (this.e ||= new Eyes({ lite: this.lite })),
       g = e.g;
     await g.makeXRCompatible?.();
     e.cv.addEventListener('webglcontextlost', v => {
@@ -195,7 +251,10 @@ export class VR {
       hud: e.sign(1024, 320),
       pop: e.sign(1024, 256),
       name: e.sign(256, 96),
+      go: e.sign(768, 512),
       way: e.sign(512, 192),
+      wrist: Object.assign(e.sign(256, 256), { w: 0.088, h: 0.088 }),
+      grips: [0, 1].map(() => Object.assign(e.sign(128, 128), { w: 0.11, h: 0.11 })),
       spot: e.sign(256, 192),
       no: [0, 1, 2, 3].map(() => Object.assign(e.sign(128, 128), { w: 0.082, h: 0.082 })),
     };
@@ -205,10 +264,13 @@ export class VR {
     this.sg.main.h = 1.275;
     this.sg.hud.w = 1.25;
     this.sg.hud.h = 0.39;
+    this.sg.go.w = 1.2;
+    this.sg.go.h = 0.8;
     this.sg.pop.w = 1.7;
     this.sg.pop.h = 0.425;
     this.sg.name.w = 0.15;
     this.sg.name.h = 0.056;
+    this.lobby = new Room(e, (...a) => this.text(...a));
     try {
       const f = s.supportedFrameRates;
       if (f?.length && this.lite)
@@ -251,14 +313,21 @@ export class VR {
       this.dark = 1;
       this.c = c;
       this.done_ = 0;
-      this.write_();
-      keep('line', c.name);
-      const F = await this.files(c, k => {
-        this.done_ = k * 0.45;
-        this.fresh = true;
-      });
       const all = linesOf(c),
-        W = (
+        was = l ? l.id : best('ways')?.[c.name] || '',
+        first = all.find(l => l.id === was) || all[0];
+      this.named = l || all.length < 2 ? first : null;
+      this.write_();
+      const way = this.way(c, first);
+      way.catch(() => {});
+      this.lobby.open(c, way, this.img).catch(x => console.warn(x));
+      keep('line', c.name);
+      if (this.learn)
+        this.lessons()
+          .then(m => m.figure(this))
+          .catch(() => {});
+      const F = await this.files(c, k => (this.done_ = k * 0.45));
+      const W = (
           await Promise.all(
             all.map(l =>
               this.way(c, l).catch(x => {
@@ -270,7 +339,6 @@ export class VR {
         )
           .map((info, i) => ({ info, l: all[i] }))
           .filter(w => w.info),
-        was = l ? l.id : best('ways')?.[c.name] || '',
         info =
           W[
             (this.at = Math.max(
@@ -280,17 +348,18 @@ export class VR {
           ].info,
         asks = !l && W.length > 1;
       this.done_ = 0.5;
-      this.fresh = true;
-      const L = await makeLand(
-        c,
-        F.near,
-        F.far,
-        F.cover,
-        F.things,
-        info,
-        W.map(w => w.info),
-        F.more?.ring,
-      );
+      const L =
+        F.land ||
+        (await makeLand(
+          c,
+          F.near,
+          F.far,
+          F.cover,
+          F.things,
+          info,
+          W.map(w => w.info),
+          F.more?.ring,
+        ));
       L.photo = F.photo;
       W.forEach((w, i) => {
         L.take(w.info);
@@ -301,13 +370,10 @@ export class VR {
       L.lines = asks ? W : undefined;
       this.shown = asks ? 'all' : this.at;
       this.done_ = 0.62;
-      this.fresh = true;
+      this.lobby.ground(L);
       // the finer country outside comes before the flight here: in a headset the picture must not stop for it later
       if (F.more) {
-        F.more.say = k => {
-          this.done_ = 0.5 + 0.12 * k;
-          this.fresh = true;
-        };
+        F.more.say = k => (this.done_ = 0.5 + 0.12 * k);
         F.more.land(L);
         await F.more.done
           .then(o => join(L, o))
@@ -320,12 +386,13 @@ export class VR {
       let n = 0;
       await this.e.load(L, { data: F.lite, nv: F.pj.lite.nv, ni: F.pj.lite.ni }, this.img, () => {
         this.done_ = 0.62 + 0.38 * (++n / 8);
-        this.fresh = true;
       });
+      this.lobby.close();
       L.photo = L.pics = L.grows = L.Sr = null;
       this.land = L;
       this.eye = new Meter(L, this.e.air, this.e.look);
       this.J = F.pj.J;
+      this.own = new Hands(this.J);
       this.take(this.at);
       {
         const s = this.sg.name;
@@ -335,14 +402,39 @@ export class VR {
       }
       if (asks) this.pick(null);
       else this.ready(null);
+      if (this.learn) await this.teach();
     } catch (x) {
       this.fail(x);
     } finally {
       this.busy = false;
     }
   }
+  // ---------- the flight school (schoolvr.js), fetched when somebody wants it. it has a place of its own
+  lessons() {
+    return (this.school_ ??= import('./schoolvr.js'));
+  }
+  async study() {
+    this.learn = true;
+    const c = COURSES.find(c => c.name === SCHOOL[0]),
+      i = c === this.c ? this.ways.findIndex(w => w.l.id === SCHOOL[1]) : -1;
+    if (i < 0)
+      return this.go(
+        c,
+        linesOf(c).find(l => l.id === SCHOOL[1]),
+      );
+    this.take(i);
+    this.e.stands();
+    this.ready();
+    await this.teach().catch(x => this.fail(x));
+  }
+  async teach() {
+    this.learn = false;
+    const { Guide } = await this.lessons();
+    this.guide = new Guide(this);
+  }
   // a flight down line i of this place. the land stays as it is
   take(i) {
+    this.guide?.close();
     const L = this.land,
       w = this.ways[(this.at = i)];
     L.take(w.info);
@@ -360,8 +452,12 @@ export class VR {
               ? 0.45
               : k === 'step'
                 ? 0.35
-                : 0.2,
-        k === 'crash' || k === 'open' ? 320 : k === 'step' ? 40 : 140,
+                : k === 'tick'
+                  ? 0.4
+                  : k === 'late'
+                    ? 0.6
+                    : 0.2,
+        k === 'crash' || k === 'open' ? 320 : k === 'step' || k === 'tick' ? 40 : 140,
       );
     };
     this.run = r;
@@ -424,6 +520,7 @@ export class VR {
       this.going = true;
     }
     this.pinch = false;
+    if (h.b) this.study();
   }
   numbers() {
     this.ways.forEach((w, i) => {
@@ -458,6 +555,7 @@ export class VR {
       L = this.land;
     early(r, L);
     this.cut(model);
+    r.arms = [1, 1];
     r.reset();
     r.pops = [];
     this.popT = 0;
@@ -470,33 +568,13 @@ export class VR {
     if (yaw !== undefined) this.yaw0 = yaw;
     this.over = null;
     this.T = 0;
-    const a = L.path.at(0),
-      d = L.path.dir(8);
-    this.h0 = Math.atan2(d[0], -d[2]);
-    const w = WAY(this.h0),
-      top = b => {
-        let m = -1e9;
-        for (const [i, j] of [
-          [0, 0],
-          [0.9, 0],
-          [-0.9, 0],
-          [0, 0.9],
-          [0, -0.9],
-        ]) {
-          const x = a[0] - w[0] * b + i,
-            z = a[2] - w[2] * b + j,
-            h = L.h(x, z);
-          m = Math.max(m, h + Math.max(0, bump(x, h, z, L.n(x, z)[1])));
-        }
-        return m;
-      };
-    // the feet: on the skid of the helicopter, or as far forward on the ledge as it is level. never lower than the ground looks
-    let b = 0.4;
-    if (!L.c.air) while (b < 4.4 && L.h(a[0] - w[0] * b, a[2] - w[2] * b) < a[1] - 3.6) b += 0.3;
-    this.stand = L.c.air ? [a[0], a[1] + 0.12, a[2]] : [a[0] - w[0] * b, Math.max(top(b), a[1] - 3.6) + 1.65, a[2] - w[2] * b];
+    const q = ledge(L);
+    this.h0 = q.h;
+    this.stand = add(q.he, [0, 1.65, 0]);
     this.E = [...this.stand];
     this.psi = this.h0;
     this.psiF = this.h0;
+    this.spin = this.rise = this.spun = 0;
     this.dark = 1;
     this.turn = 0;
     r.body.f = [0, 1, 0];
@@ -511,7 +589,8 @@ export class VR {
       y = A.armed ? A.aim : A.measure(q.head, q.hands, false);
     this.E = this.room().at(q.head.p);
     this.lift = sub(this.E, this.seat());
-    this.psi = wrap(this.psi + y - this.yaw0);
+    this.psi = wrap(this.front + y - this.yaw0);
+    this.spin = 0;
     this.yaw0 = y;
     this.pos0 = [...q.head.p];
     this.state = 'fly';
@@ -524,13 +603,9 @@ export class VR {
     const f = this.run.me;
     return add(f.p, [0, 0.32, 0]);
   }
-  buzz(k, ms) {
-    for (const s of this.s.inputSources) {
-      const h = s.gamepad?.hapticActuators?.[0] || s.gamepad?.vibrationActuator;
-      try {
-        h?.pulse ? h.pulse(k, ms) : h?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: k });
-      } catch {}
-    }
+  // i: in which hand, 0 left, 1 right, 2 both
+  buzz(k, ms, i = 2) {
+    this.feel.hit(this.s.inputSources, k, ms, i);
   }
   // ---------- hands and head
   sense(fr) {
@@ -539,8 +614,11 @@ export class VR {
     const m = p.transform.matrix,
       head = { p: [m[12], m[13], m[14]], f: [-m[8], -m[9], -m[10]], m },
       hands = [null, null],
+      turned = [null, null],
+      held = [false, false],
       rays = [];
-    const b = { trigger: 0, a: 0, b: 0, sx: 0, sy: 0 };
+    // sx, sy: whichever stick is moved, for lists. left, right: each by itself
+    const b = { trigger: 0, a: 0, b: 0, sx: 0, sy: 0, left: [0, 0], right: [0, 0], home: 0 };
     for (const s of this.s.inputSources) {
       const i = s.handedness === 'left' ? 0 : s.handedness === 'right' ? 1 : -1,
         g = s.gripSpace && fr.getPose(s.gripSpace, this.ref),
@@ -548,6 +626,7 @@ export class VR {
       if (i >= 0 && (g || t)) {
         const q = (g || t).transform.position;
         hands[i] = [q.x, q.y, q.z];
+        turned[i] = (g || t).transform.matrix;
       }
       if (t) {
         const k = t.transform.matrix;
@@ -556,6 +635,7 @@ export class VR {
       const G = s.gamepad;
       if (G) {
         if (G.buttons[0]?.pressed) b.trigger |= i === 0 ? 1 : 2;
+        if (i >= 0 && G.buttons[1]?.pressed) held[i] = true;
         if (G.buttons[4]?.pressed || (i < 0 && G.buttons[1]?.pressed)) b.a = 1;
         if (G.buttons[5]?.pressed) b.b = 1;
         const dz = v => (Math.abs(v || 0) < 0.18 ? 0 : v),
@@ -563,11 +643,14 @@ export class VR {
           y = dz(G.axes[3] ?? G.axes[1]);
         if (Math.abs(x) > Math.abs(b.sx)) b.sx = x;
         if (Math.abs(y) > Math.abs(b.sy)) b.sy = y;
+        b[i === 1 ? 'right' : 'left'] = [x, y];
+        if (i === 1 && G.buttons[3]?.pressed) b.home = 1;
       } else if (s.hand && !G);
     }
     const w = this.was,
       hit = {
         trigger: (b.trigger & ~(w.trigger || 0)) > 0,
+        by: b.trigger & ~(w.trigger || 0),
         a: b.a && !w.a,
         b: b.b && !w.b,
         up: b.sy < -0.6 && !(w.sy < -0.6),
@@ -576,11 +659,38 @@ export class VR {
         right: b.sx > 0.6 && !(w.sx > 0.6),
       };
     this.was = b;
-    return { pose: p, head, hands, rays, b, hit };
+    return { pose: p, head, hands, turned, held, rays, b, hit };
   }
-  // from the room into the world: turned about the head as it was when the arms were measured
-  room() {
-    const t = -(this.psi - this.yaw0),
+  // where one looks without turning the head: the way ahead, or where the right stick has turned the view
+  get front() {
+    return this.psi + this.spin;
+  }
+  // the right stick turns the view, as in most games. it stays that way until it is turned back or the stick is pressed. behind the
+  // pilot it also takes one up and down
+  look(b, dt) {
+    const [x, y] = b.right,
+      was = this.spin;
+    this.spun = 0;
+    if (this.spins === 'step') {
+      if (Math.abs(x) > 0.6 && !this.stepped) {
+        this.spin += (Math.sign(x) * Math.PI) / 6;
+        this.stepped = true;
+      } else if (Math.abs(x) < 0.3) this.stepped = false;
+    } else {
+      this.spin += Math.sign(x) * Math.abs(x) ** 1.6 * 1.9 * dt;
+      this.spun = Math.abs(this.spin - was) / Math.max(dt, 1e-3);
+    }
+    this.rise = clamp(this.rise - Math.sign(y) * Math.abs(y) ** 1.6 * 1.1 * dt, -0.15, 1.15);
+    if (b.home && (this.spin || this.rise)) {
+      this.spin = this.rise = 0;
+      this.dark = 0.9;
+    }
+    this.spin = wrap(this.spin);
+  }
+  // from the room into the world: turned about the head as it was when the arms were measured. body: as his body feels it, wherever
+  // the stick has turned the view
+  room(body) {
+    const t = -((body ? this.psi : this.front) - this.yaw0),
       c = Math.cos(t),
       s = Math.sin(t),
       b = this.roll || 0,
@@ -648,10 +758,13 @@ export class VR {
       }
     };
     here();
-    this.arms.look(q.head, q.hands, dt);
+    this.arms.gain = STEER[this.steer];
+    this.arms.may = this.pulls();
+    this.arms.look(q.head, q.hands, dt, { ...q, trigger: [q.b.trigger & 1, q.b.trigger & 2] });
     this.think(q, dt);
     if (this.over_) return;
     here();
+    this.touches(q, dt);
     this.pace(dt);
     const w = this.room(),
       c = w.at(q.head.p),
@@ -686,12 +799,21 @@ export class VR {
       const x = l.getViewport(v);
       return { vp, iv: mm(r, iP), x: x.x, y: x.y, w: x.width, h: x.height, hp: mm(P, mm(V, basis(R, U, mul(F, -1), [0, 0, 0]))) };
     });
-    const s = this.signs(q, w, c, dt),
-      o = { signs: s.signs, rays: s.rays, map: s.map, tunnel: this.tun || 0, veil: [0, 0, 0, this.dark] };
-    if (this.run && this.state !== 'load')
+    this.follow(q, w, c, dt);
+    const seen = this.run && this.state !== 'load' ? this.scene(cam, q, w, dt) : null,
+      s = this.signs(q, w, c, dt),
+      o = {
+        signs: s.signs,
+        rays: s.rays,
+        map: s.map,
+        tunnel: this.tun || 0,
+        veil: [0, 0, 0, this.dark],
+        shows: this.guide?.shows,
+      };
+    if (seen)
       ((this.e.ev = this.eye.look(cam, dt, this.eye.ev === null ? 27 : 2)),
         this.e.clock(() =>
-          this.e.draw(l.framebuffer, eyes, cam, [hx + 0.02, hy + 0.02], this.run.t + this.T * 0.3, { ...this.scene(cam), ...o }),
+          this.e.draw(l.framebuffer, eyes, cam, [hx + 0.02, hy + 0.02], this.run.t + this.T * 0.3, { ...seen, ...o }),
         ));
     else this.e.blank(l.framebuffer, eyes, o);
     this.log?.frame(this, raw, performance.now() - t0, q, eyes[0]);
@@ -751,11 +873,13 @@ export class VR {
     }
     if (this.state === 'menu') return this.menu(q);
     if (this.state === 'pick') return this.choose(q, dt);
-    if (h.b && this.state !== 'over') {
+    if (h.b && this.guide) this.guide.skip();
+    else if (h.b && this.state !== 'over') {
       this.view = this.view === 'in' ? 'out' : 'in';
       keep('vr-view', this.view);
       this.dark = 1;
     }
+    this.look(q.b, dt);
     if (this.state === 'ready') {
       this.dark = damp(this.dark, 0, 2.2, dt);
       if (this.T < 0.8) A.rest();
@@ -766,8 +890,19 @@ export class VR {
         this.shownHold = this.hold;
         this.fresh = true;
       }
+      // she goes as soon as his arms have been measured, or when he pulls the trigger. then he follows (edge.js)
+      const pull = (h.trigger && this.T > 0.6) || !!this.guide?.wants;
+      if (pull) this.sound.start();
+      r.arms = [A.ext[1], A.ext[0]];
+      if (!r.begun) {
+        if (this.hold === 1 || pull) {
+          r.begin(true);
+          this.said = '';
+        }
+      } else if ((A.swing || pull) && r.jump(true)) return this.jump(q);
+      r.step(dt, NONE);
+      this.sound.set({ v: r.blow, d: 30, g: 1, side: 0, flut: r.body.flut });
       this.body(dt);
-      if (A.swing || (h.trigger && this.T > 0.6)) this.jump(q);
       return;
     }
     // ---------- in the air
@@ -804,53 +939,132 @@ export class VR {
     r.own = can && this.view === 'in';
     i.pull = null;
     if (can) {
-      // each hand holds the toggle of its side, wherever it is. the stick turns too, and pushed forward it pulls the front risers
-      const w = this.room();
-      i.pull = A.lost > 0.6 ? [0, 0] : A.pull;
-      i.grip = r.own && A.lost < 0.6 ? q.hands.map(h => h && w.way(sub(h, q.head.p))) : null;
-      const l = w.way(q.head.f);
+      // each hand holds the toggle of its side, wherever it is. the left stick turns too, and pushed forward it
+      // pulls the front risers
+      const w = this.room(true);
+      // with the grip squeezed it is the front riser of that side: faster down, and round more sharply. at 14 m over the ground the
+      // riser goes back, and a hand that is still a fist brakes from 5 m on, in time for the landing and too late for a stall
+      const low = r.near.under;
+      A.held.forEach((on, k) => {
+        this.riser[k] = on && low > 5 && !r.touch && A.lost < 0.6 && (this.riser[k] || low > 14);
+      });
+      i.pull = A.lost > 0.6 ? [0, 0] : A.pull.map((p, k) => (this.riser[k] ? 0 : p));
+      i.front = A.pull.map((p, k) => (this.riser[k] && low > 14 ? clamp((p - 0.12) / 0.8, 0, 1) : 0));
+      i.grip = r.own && A.lost < 0.6 ? q.hands.map(h => h && w.way(sub(h, this.eyes(q)))) : null;
+      const l = this.room().way(q.head.f);
       i.look = Math.atan2(l[0], -l[2]);
-      i.x = q.b.sx;
-      i.y = -q.b.sy;
+      i.x = q.b.left[0];
+      i.y = -q.b.left[1];
     } else {
-      i.x = clamp(A.x + q.b.sx, -1, 1);
-      i.y = clamp(A.y - q.b.sy, -1, 1);
+      i.x = clamp(A.x + q.b.left[0], -1, 1);
+      i.y = clamp(A.y - q.b.left[1], -1, 1);
     }
-    if (h.trigger) i.a = true;
+    // a trigger pulls, or rolls. at the hip it takes hold of the handle first: then the hand has to come away
+    if (h.trigger && !(A.grab !== null && h.by === A.grab + 1)) i.a = true;
+    if (A.drew) i.a = true;
+    if (A.threw && r.phase === 'fly' && r.done === null) {
+      i.a = true;
+      i.roll = A.threw;
+      this.buzz(0.5, 90);
+    }
     r.arms = A.lost < 0.6 ? [A.ext[1], A.ext[0]] : null;
     const n = Math.max(1, Math.ceil(dt * 120 - 1e-6));
     for (let k = 0; k < n; k++) {
       r.step((dt / n) * this.go_, i);
       i.a = false;
     }
+    i.roll = 0;
     const f = r.me,
       d = r.near;
     this.sound.set({
-      v: f.speed,
+      v: r.blow,
       wing: r.para?.rustle || 0,
-      d: r.phase === 'fly' ? d.d : 30,
+      d: r.phase === 'fly' && r.t > 1 ? d.d : 30,
       g: f.g,
       side: -dot(d.n, [Math.cos(this.psi), 0, Math.sin(this.psi)]) * 0.8,
       flut: r.body.flut,
       quiet: r.phase !== 'fly' && r.canopy > 0.5,
     });
-    if (r.phase === 'fly' && r.t > 3 && d.d < 7) {
-      this.hum = (this.hum || 0) - dt;
-      if (this.hum < 0) {
-        this.hum = 0.07;
-        this.buzz(0.1 + 0.35 * sst(7, 1, d.d), 60);
-      }
-    }
     this.body(dt);
     this.where(dt);
-    const end = ended(r);
+    if (this.guide) this.dark = Math.max(this.dark, this.guide.dark);
+    const end = !this.guide && ended(r);
     if (end && this.state === 'fly') {
       this.state = 'over';
       this.over = result(r, this.land);
       this.fresh = true;
       this.T = 0;
     }
-    if (this.state === 'over' && h.trigger && this.T > 0.6) this.ready();
+    if (this.state === 'over' && h.trigger && this.T > 0.6) this.guide ? this.guide.fly() : this.ready();
+  }
+  // past the finish the parachute can be pulled
+  pulls() {
+    const r = this.run;
+    return this.state === 'fly' && r?.phase === 'fly' && r.done !== null && r.t > r.doneT + 0.25;
+  }
+  // where the eyes would be if he held his head level: the body hangs from there and does not nod along
+  eyes(q) {
+    const n = this.arms.neck,
+      f = q.head.f,
+      l = Math.hypot(f[0], f[2]) || 1;
+    return [n[0] + (f[0] / l) * 0.09, n[1] + 0.19, n[2] + (f[2] / l) * 0.09];
+  }
+  // in his own view the body comes along when he takes a step, or his arms would grow
+  follow(q, w, c, dt) {
+    let v = sub(add(c, w.way(sub(this.eyes(q), q.head.p))), this.E);
+    if (/ready|pick/.test(this.state === 'menu' ? this.from : this.state)) v[1] = 0;
+    const l = len(v);
+    if (l > 0.6) v = mul(v, 0.6 / l);
+    this.lean = this.T < 0.1 ? v : damp3(this.lean, v, 9, dt);
+  }
+  // what the hands feel
+  touches(q, dt) {
+    const r = this.run,
+      A = this.arms,
+      F = this.feel,
+      from = this.s.inputSources;
+    F.much = this.feels;
+    if (this.state !== 'fly' || this.wait || !r) {
+      F.step(from, dt, null);
+      this.strayed = '';
+      return;
+    }
+    const f = r.me,
+      can = r.phase === 'canopy',
+      R = [Math.cos(this.psi), 0, Math.sin(this.psi)],
+      say = r.phase === 'fly' && r.done === null ? r.way.say : '';
+    // the handle of the parachute: found, and in the hand
+    const at = A.may ? (A.grab !== null ? `!${A.grab}` : A.hip !== null ? `${A.hip}` : '') : '';
+    if (at !== this.felt) {
+      this.felt = at;
+      if (at) this.buzz(at[0] === '!' ? 0.7 : 0.4, at[0] === '!' ? 70 : 35, +at.at(-1));
+    }
+    // off the line: the hand on the side where it is. back on it: both
+    if (!say !== !this.strayed) {
+      // once is enough when he flies along the border
+      if (say) {
+        if (Math.abs(r.t - (this.told ?? -9)) > 5) {
+          this.told = r.t;
+          this.buzz(0.4, 110, say === 'left' ? 0 : say === 'right' ? 1 : 2);
+        }
+      } else if (r.phase === 'fly' && r.way.k > 0.45) F.row([0.3, 40], [0.45, 45]);
+    }
+    this.strayed = say;
+    F.step(
+      from,
+      dt,
+      r.touch || (r.phase !== 'fly' && !can)
+        ? null
+        : {
+            v: can ? 22 : f.speed,
+            ext: can ? [0.5, 0.5] : A.ext,
+            lift: this.wind ? F.air(this.land, f.p, WAY(this.psi), R, r.t) : [0, 0],
+            near: can || r.t < 2 ? { d: 99, n: [0, 1, 0] } : r.near,
+            R,
+            deep: can ? sst(1, 2.9, r.para.c.deep) : 0,
+          },
+    );
+    this.wind = !r.calm;
   }
   body(dt) {
     const r = this.run,
@@ -879,7 +1093,7 @@ export class VR {
     const e = wrap(this.psiF - this.psi),
       was = this.psi;
     this.psi = wrap(this.psi + e * (1 - Math.exp(-(r.phase === 'canopy' ? 2.2 : 4.5) * dt)));
-    this.turn = damp(this.turn, Math.abs(wrap(this.psi - was)) / dt, 5, dt);
+    this.turn = damp(this.turn, Math.abs(wrap(this.psi - was)) / dt + this.spun * 0.3, 5, dt);
     let E;
     if (this.view === 'in') {
       if (r.phase !== 'canopy') E = this.seat();
@@ -890,9 +1104,15 @@ export class VR {
         E = mix3(this.seat(), [f.p[0] + r.para.eye[0], this.ey, f.p[2] + r.para.eye[2]], sst(0.1, 1.1, r.para.c.t));
       }
     } else {
-      const w = WAY(this.psi),
-        dist = r.phase === 'canopy' ? mix(4.6, 10.5, sst(0.4, 2.5, r.hang)) : 4.6;
-      E = add(mad(f.p, w, -dist), [0, 1.7 - clamp(v[1] / Math.max(20, f.speed), -1, 0) * 2.2, 0]);
+      const w = WAY(this.front),
+        can = r.phase === 'canopy',
+        // from above, but never so high that the canopy hides the ground
+        dist = Math.min(can ? mix(4.6, 10.5, sst(0.4, 2.5, r.hang)) : 4.6, can && this.rise > 0 ? 1.6 / Math.sin(this.rise) : 99);
+      E = add(mad(f.p, w, -dist * Math.cos(this.rise)), [
+        0,
+        dist * Math.sin(this.rise) + 1.7 - clamp(v[1] / Math.max(20, f.speed), -1, 0) * 2.2,
+        0,
+      ]);
       const g = L.near(E, 8);
       if (g.d < 1.3) E = mad(E, g.n, 1.3 - g.d);
       if (this.eb) E = damp3(add(this.eb, mul(v, dt)), E, 7, dt);
@@ -971,6 +1191,8 @@ export class VR {
     // the blow itself is dark: only then is it clear which way he goes
     if (!this.away) {
       this.away = [...this.E];
+      this.psi = wrap(this.front);
+      this.spin = this.rise = 0;
       this.off = sub(this.E, f.p);
       this.av = [0, 0, 0];
       this.moves = 0;
@@ -1014,26 +1236,39 @@ export class VR {
     this.tun = damp(this.tun || 0, this.tunnel ? sst(8, 30, len(this.av)) * 0.75 : 0, 4, dt);
   }
   // everything there is to see, relative to the head
-  scene(cam) {
+  scene(cam, q, w, dt) {
     const r = this.run,
-      stand = /ready|pick/.test(this.state === 'menu' ? this.from : this.state),
+      state = this.state === 'menu' ? this.from : this.state,
+      pick = state === 'pick',
+      stand = pick || state === 'ready',
       inside = (this.view === 'in' && !this.outside()) || stand,
       b = r.body,
       M = b.model([0, 0, 0]),
       c = cam.c,
-      rel = (q, p) => q.bones(sub(p, c));
+      rel = (q, p) => q.bones(sub(p, c)),
+      E = add(this.E, this.lean);
     const u = r.para;
-    let at = r.me.p;
-    if (inside)
-      at = sub(
-        this.E,
-        u && !stand ? mix3(xfv(M, HEAD), u.rig.eyes(u.B), sst(0.1, 1.1, u.c.t)) : xfv(M, stand ? [0, -0.02, -0.84] : HEAD),
-      );
+    let at = r.me.p,
+      own = null;
+    if (inside) {
+      // on the edge the feet stay on the ground. in the air his shoulders are as low as the player's own, or an upper arm would lie
+      // before the eye, and a little farther back, because he lies: straight down there is only the valley
+      const on = xfv(M, [0, -0.02, -0.84]);
+      this.hung = stand ? 0 : damp(this.hung, 1, 7, dt);
+      let e = on;
+      if (this.hung > 0 && !(u?.c.t > 1.1)) {
+        own = b.bones([0, 0, 0]);
+        const m = own[1],
+          [R, L] = this.own.rig.S;
+        e = mix3(on, add(mad(mix3(xfp(m, R.sh), xfp(m, L.sh), 0.5), WAY(this.psi), 0.24), [0, 0.25, 0]), this.hung);
+      }
+      at = sub(E, u && !stand ? mix3(e, u.rig.eyes(u.B), sst(0.1, 1.1, u.c.t)) : e);
+    }
     const me = {
-        bones: rel(b, at),
+        bones: own ? own.map(m => carried(m, sub(at, c))) : rel(b, at),
         flutter: stand ? 0.15 : b.flut,
         air: b.air ?? 1,
-        t: r.t + this.T * 0.2,
+        t: r.age + this.T * 0.2,
         feet: u && r.phase === 'canopy' ? u.rig.feet : null,
         loose: b.loose || 0,
         chute: u?.view(c, at),
@@ -1042,14 +1277,38 @@ export class VR {
         parts: r.dress.parts,
       },
       pilots = [me];
-    if (!stand && !r.mate.gone)
-      pilots.push({ bones: rel(r.mateBody, r.mate.p), flutter: r.mateBody.flut, air: 1, t: r.t + 9, who: 1 });
+    // his arms are where his hands are. under the parachute landing.js does that, because the lines hang on them
+    this.on = null;
+    if (inside) {
+      const A = this.arms,
+        W = this.room(true);
+      this.own.wear(
+        me.bones,
+        q.hands.map((h, i) => {
+          if (!h || r.phase === 'crash') return null;
+          const b = A.back(i);
+          return { p: W.way(sub(h, q.head.p)), back: b && W.way(b) };
+        }),
+        dt,
+        r.phase !== 'canopy',
+      );
+      if (r.phase !== 'crash' && !pick) this.on = this.own.watch(me.bones, cam.F);
+    }
+    if (!pick && !r.mate.gone)
+      pilots.push({
+        bones: rel(r.mateBody, r.mate.p),
+        flutter: r.mateBody.flut,
+        air: r.mateBody.air ?? 1,
+        t: r.age + 9,
+        feet: r.mateBody.feet,
+        who: 1,
+      });
     r.puffs.pack({ c, F: cam.F }, r.me.v, 1 / 60, r.phase === 'fly' && !stand ? 0.8 : 0.15);
     return {
       pilots,
       way: path.on && wayNow(r, this.land, 1, { c, f: WAY(this.psi) }),
       puffs: r.puffs.out,
-      np: stand ? 0 : r.puffs.n,
+      np: pick ? 0 : r.puffs.n,
       me: at,
       wet: r.puffs.wet,
       inside,
@@ -1087,14 +1346,19 @@ export class VR {
         { t: 'Moving air', s: air.name, go: () => air.next() },
         { t: 'Back', s: '', go: to('main') },
       ];
+    const last = [
+      { t: 'Settings', s: '', go: to('settings') },
+      { t: 'Take off the headset', s: '', go: () => this.s.end().catch(() => {}) },
+    ];
+    if (this.guide) return this.guide.rows(back, last);
     return [
       ...(this.from === 'over' ? [] : [{ t: 'Carry on', s: '', go: back }]),
       ...(/ready|pick/.test(this.from) ? [] : [{ t: 'Start again', s: '', go: again }]),
       ...(this.from === 'pick' || this.ways.length < 2 ? [] : [{ t: 'Another line', s: '', go: lines }]),
       { t: 'Another place', s: '', go: to('places') },
+      { t: 'Flight school', s: '', go: () => this.study() },
       suitRow(this),
-      { t: 'Settings', s: '', go: to('settings') },
-      { t: 'Take off the headset', s: '', go: () => this.s.end().catch(() => {}) },
+      ...last,
     ];
   }
   menu(q) {
@@ -1129,7 +1393,7 @@ export class VR {
   rowBox(i) {
     if (this.page === 'suits') return suitBox(i);
     const half = Math.ceil(COURSES.length / 2),
-      k = this.page === 'settings' ? Math.min(94, 592 / (SETTINGS.length + 3)) : 84;
+      k = this.page === 'settings' ? Math.min(94, 592 / (SETTINGS.length + 3)) : Math.min(84, 600 / this.menuRows().length);
     return this.page === 'places'
       ? [56 + ((i / half) | 0) * 466, 156 + (i % half) * 104, 446, 88]
       : [56, 150 + i * k, 912, k - 10];
@@ -1183,10 +1447,11 @@ export class VR {
         }
       };
     if (this.state === 'load') {
-      T(this.c.title, 72, 340, 110, { w: 700 });
-      T(this.c.say, 72, 402, 34);
-      bar(450, this.done_);
-      T('Climbing', 72, 520, 30, { a: 0.85 });
+      T(this.c.title, 8, 430, 112, { w: 700 });
+      const line = this.named && this.named.name !== this.c.title ? this.named.name : '',
+        t = line || this.c.say;
+      g.font = `600 40px ${FONT}`;
+      T(t, 10, 490, Math.min(40, (40 * 1000) / g.measureText(t).width), line ? { c: SUN } : {});
     } else if (this.state === 'menu' && this.page === 'suits') {
       card();
       suitPage(this, s);
@@ -1202,8 +1467,12 @@ export class VR {
           g.roundRect(x, y, w, h, 14);
           g.fill();
         }
-        T(r.t, x + 20, y + h * 0.66, this.page === 'places' ? 36 : 42, { c: on ? SUN : INK });
-        T(r.s, x + w - 20, y + h * 0.66, this.page === 'places' ? 26 : 34, { al: 'right', a: 0.8, w: 500 });
+        T(r.t, x + 20, y + h * (h < 60 ? 0.71 : 0.66), this.page === 'places' ? 36 : h < 60 ? 34 : 42, { c: on ? SUN : INK });
+        T(r.s, x + w - 20, y + h * (h < 60 ? 0.71 : 0.66), this.page === 'places' ? 26 : h < 60 ? 29 : 34, {
+          al: 'right',
+          a: 0.8,
+          w: 500,
+        });
       });
     } else if (this.state === 'ready') {
       card(150, 470);
@@ -1217,17 +1486,18 @@ export class VR {
         n ? 334 : 322,
         32,
       );
-      T(this.hold === 1 ? 'Now swing both arms to jump' : 'Hold both arms out wide and keep still', 72, 400, 42, {
-        c: SUN,
-        w: 700,
-      });
-      bar(428, this.hold);
-      T('Both arms in: fall fast.  One in: turn to that side.', 72, 496, 31);
-      T('Trigger: jump without a swing, and roll in the air', 72, 540, 28, { a: 0.8, w: 500 });
-      T('A or X: menu', 72, 580, 28, { a: 0.8, w: 500 });
+      T('Hold both arms out wide and keep still', 72, 396, 42, { c: SUN, w: 700 });
+      bar(418, this.hold);
+      T(`Then ${this.c.rival} goes. Swing both arms to follow within ${TIME} seconds.`, 72, 478, 31);
+      T('Both arms in: fall fast.  One in: turn.  Hands tilted up or down: flatter, steeper.', 72, 516, 25, { a: 0.9 });
+      T('One arm thrown up, the other down: roll.', 72, 550, 25, { a: 0.9 });
+      T('The trigger does it without arms, and rolls in the air.  A or X: menu', 72, 592, 25, { a: 0.8, w: 500 });
     } else if (this.state === 'pick') {
       card();
       this.write_lines(s, g);
+    } else if (this.state === 'over' && this.guide) {
+      card();
+      this.guide.last(T);
     } else if (this.state === 'over' && this.over) {
       card();
       const o = this.over;
@@ -1333,6 +1603,8 @@ export class VR {
       } else T(`${n0(b.pts)} points`, z, q, 29);
     });
     T('Point at a line and pull the trigger', 56, 700, 40, { c: SUN, w: 700 });
+    const first = !flew() && !best('school');
+    T(`${first ? 'Your first flight?  ' : ''}B or Y: flight school`, 56, 740, 28, { a: first ? 1 : 0.8, w: first ? 700 : 500 });
   }
   hud() {
     const s = this.sg.hud,
@@ -1343,6 +1615,10 @@ export class VR {
       d = r.near;
     g.clearRect(0, 0, 1024, 320);
     const T = (...a) => this.text(s, ...a);
+    if (this.guide) {
+      this.guide.hud(T);
+      return s.send();
+    }
     if (r.phase === 'canopy') {
       if (r.touch) return s.send();
       const now = r.near.under < 5.5;
@@ -1353,19 +1629,40 @@ export class VR {
             ? 'Both hands down, now'
             : r.near.under < 30
               ? 'Wait with the brakes'
-              : 'Pull one hand down to turn',
+              : (r.para.c.t - 2.6) % 13 < 4
+                ? 'Right stick: look around'
+                : (r.para.c.t - 2.6) % 13 < 9
+                  ? 'Pull one hand down to turn'
+                  : 'Grip squeezed: that hand dives',
         512,
         120,
         46,
         { al: 'center', c: now ? SUN : INK },
       );
-      T(`${Math.max(0, Math.round(d.under))} m`, 512, 220, 84, { al: 'center', w: 700 });
+      if (this.show === 'air') T(`${Math.max(0, Math.round(d.under))} m`, 512, 220, 84, { al: 'center', w: 700 });
       return s.send();
     }
+    const past = r.done !== null;
+    if (past) {
+      const A = this.arms;
+      T(
+        A.grab !== null
+          ? 'Now pull it away'
+          : todo(r, r.near.under) === 'on'
+            ? 'Fly on to the cross'
+            : A.hip !== null
+              ? 'Squeeze the grip'
+              : 'Hand to the hip: pull',
+        512,
+        300,
+        50,
+        { al: 'center', c: SUN },
+      );
+    }
+    if (this.show !== 'air') return s.send();
     T(String(Math.round(f.speed * 3.6)), 60, 190, 150, { w: 700, sh: 16 });
     T('km/h', 66, 244, 38);
-    const past = r.done !== null,
-      near = past ? Math.max(0, d.under) : d.d;
+    const near = past ? Math.max(0, d.under) : d.d;
     if (r.t > 3 && (near < 30 || past)) {
       const hot = past ? near < 190 : near < 8;
       T(near < 10 ? `${Math.max(0, near).toFixed(1)} m` : `${Math.round(near)} m`, 512, 190, 104, {
@@ -1396,14 +1693,111 @@ export class VR {
         34,
         { al: 'right', c: TEAL },
       );
-    if (past) T(todo(r, r.near.under) === 'on' ? 'Fly on to the cross' : 'Trigger: pull', 512, 300, 50, { al: 'center', c: SUN });
+    s.send();
+  }
+  // the instrument on the forearm, and past the finish a ring at each hip where the handle is
+  worn(r, on, o, put, dt) {
+    const s = this.sg.wrist,
+      W = this.show !== 'none' && on && this.on;
+    s.a = damp(s.a, W ? W.a : 0, 14, dt);
+    if (W && s.a > 0.02) {
+      s.m = W.m;
+      this.faceT = (this.faceT || 0) - dt;
+      if (this.faceT <= 0) {
+        this.faceT = 0.15;
+        const p = r.phase === 'edge' ? r.me.p : null,
+          under = p ? p[1] - this.land.path.at(this.land.path.len)[1] : r.near.under;
+        this.from_ = Math.max(200, this.land.info.down);
+        face(
+          s.x,
+          {
+            high: under,
+            from: this.from_,
+            kmh: p ? 0 : r.me.speed * 3.6,
+            pts: r.phase === 'fly' ? r.pts : null,
+            warn: !p && r.phase === 'fly' && r.done !== null && under < 110,
+          },
+          FONT,
+          INK,
+          SUN,
+          BAD,
+        );
+        s.send();
+      }
+      o.push(s);
+    }
+    const A = this.arms,
+      may = A.may && this.view === 'in';
+    this.sg.grips.forEach((g, i) => {
+      const k = A.grab === i ? 2 : A.hip === i ? 1 : 0;
+      if (may && g.k !== k) {
+        g.k = k;
+        const x = g.x;
+        x.clearRect(0, 0, 128, 128);
+        x.beginPath();
+        x.arc(64, 64, k ? 44 : 36, 0, 7);
+        x.lineWidth = 12;
+        x.strokeStyle = 'rgba(8,16,34,.55)';
+        x.stroke();
+        x.lineWidth = 7;
+        x.strokeStyle = k ? SUN : INK;
+        x.stroke();
+        if (k === 2) {
+          x.fillStyle = SUN;
+          x.beginPath();
+          x.arc(64, 64, 26, 0, 7);
+          x.fill();
+        }
+        g.send();
+      }
+      put(g, i ? 0.27 : -0.27, -0.76, 0.14, may && (A.grab === null || A.grab === i) ? 0.9 : 0, 1.05);
+    });
+  }
+  // on the edge: the seconds he has to follow, and then what every second costs
+  count(r) {
+    const s = this.sg.go,
+      g = s.x,
+      e = since(r),
+      late = e > TIME,
+      k = e < 0 ? 0 : late ? 1 : (TIME - e) / TIME,
+      n = e < 0 ? '' : late ? `+${Math.floor(e - TIME)}` : String(Math.ceil(TIME - e)),
+      t =
+        e < 0
+          ? `${this.c.rival} goes first`
+          : late && e < TIME + 10
+            ? '−100 a second'
+            : this.arms.armed
+              ? 'Swing both arms'
+              : 'Arms out, then swing',
+      key = n + t + (late ? '' : Math.round(k * 60));
+    if (key === this.said) return;
+    this.said = key;
+    g.clearRect(0, 0, 768, 512);
+    if (n) {
+      const ring = (a, b, c) => {
+        g.beginPath();
+        g.arc(384, 200, 150, a, b);
+        g.lineWidth = 22;
+        g.lineCap = 'round';
+        g.strokeStyle = c;
+        g.stroke();
+      };
+      g.fillStyle = 'rgba(8,16,34,.3)';
+      g.beginPath();
+      g.arc(384, 200, 150, 0, 7);
+      g.fill();
+      ring(0, 7, 'rgba(255,247,232,.25)');
+      ring(-1.5708, -1.5708 + 6.2832 * k, late ? BAD : SUN);
+      this.text(s, n, 384, 264, 180, { al: 'center', w: 700, c: late ? BAD : INK, sh: 16 });
+    }
+    this.text(s, t, 384, n ? 450 : 300, 70, { al: 'center', w: 700, c: late ? BAD : INK, sh: 16 });
     s.send();
   }
   signs(q, w, c, dt) {
     const S = this.sg,
       o = [],
       rays = [],
-      h = this.psi,
+      h = this.front,
       f = WAY(h),
       R = [Math.cos(h), 0, Math.sin(h)],
       E = this.E,
@@ -1428,17 +1822,19 @@ export class VR {
       this.fresh = false;
       this.write_();
     }
+    this.lobby.step(this.done_, dt, put, c, st === 'load' ? S.main : null);
     const beside = st === 'pick';
     S.main.w = beside ? 1.3 : 1.7;
     S.main.h = S.main.w * 0.75;
-    if (beside) put(S.main, -0.61, 0.02, 1.5, this.going ? 0 : 1, 0, -0.39);
+    if (st === 'load');
+    else if (beside) put(S.main, -0.61, 0.02, 1.5, this.going ? 0 : 1, 0, -0.39);
     else
       put(
         S.main,
         0,
         st === 'ready' ? 0.1 : st === 'over' && r?.phase === 'crash' ? 0.56 : 0.05,
         st === 'menu' ? 1.5 : 2.1,
-        st === 'load' || st === 'ready' || st === 'menu' || st === 'over' ? 1 : 0,
+        (st === 'ready' && !r?.begun && !this.guide) || st === 'menu' || st === 'over' ? 1 : 0,
       );
     if (flying) {
       this.hudT -= dt;
@@ -1448,6 +1844,10 @@ export class VR {
       }
     }
     put(S.hud, 0, -0.66, 1.75, flying ? 1 : 0, 0.32);
+    this.worn(r, flying || st === 'ready', o, put, dt);
+    const edge = st === 'ready' && r?.begun && !this.guide;
+    if (edge) this.count(r);
+    put(S.go, 0, 0.2, 2.5, edge ? 1 : 0);
     if (flying && this.wait) {
       if (!this.asked) {
         this.asked = true;
@@ -1463,7 +1863,7 @@ export class VR {
       }
       this.popT = 0.4;
     } else this.asked = false;
-    if (r && st === 'fly' && !this.wait) {
+    if (r && (st === 'fly' || edge) && !this.wait) {
       if (r.pops.length && this.popT <= 0) {
         const p = r.pops.shift(),
           g = S.pop.x;
@@ -1473,11 +1873,20 @@ export class VR {
         S.pop.send();
         this.popT = p.w;
         this.sound.hit('pop');
+        if (/^[+]|, [+]/.test(p.s)) this.feel.row([0.35, 45], [0.6, 70]);
       }
       this.popT -= dt;
     }
-    put(S.pop, 0, this.wait ? 0.12 : 0.62, this.wait ? 2.2 : 2.6, flying && this.popT > 0 ? 1 : 0, this.wait ? 0 : -0.12);
-    if (r) this.course(r, c, flying && !this.wait, o, put, dt);
+    put(
+      S.pop,
+      0,
+      this.wait ? 0.12 : 0.62,
+      this.wait ? 2.2 : 2.6,
+      (flying || edge) && this.popT > 0 ? 1 : 0,
+      this.wait ? 0 : -0.12,
+    );
+    if (r) this.course(r, c, flying && !this.wait && (this.guide?.tells ?? true), o, put, dt);
+    this.guide?.signs(put, q, w, c, dt);
     const map = this.chart(c, dt, o);
     this.point = null;
     this.aim = -1;
@@ -1534,7 +1943,7 @@ export class VR {
     const v = sub([q[0], q[1] + 1, q[2]], c),
       e = len(v),
       D = Math.min(40, e),
-      aside = clamp(wrap(Math.atan2(v[0], -v[2]) - this.psi), -0.72, 0.72),
+      aside = clamp(wrap(Math.atan2(v[0], -v[2]) - this.front), -0.72, 0.72),
       el = clamp(Math.asin(v[1] / e), -0.62, 0.3);
     // before the pull the path leads there. and it gives way to the numbers
     const d = away(r),
@@ -1568,7 +1977,7 @@ export class VR {
       t.send();
     }
     // it stands where the place is, or at the edge of the view on that side when the place lies behind him or right below
-    const az = this.psi + aside,
+    const az = this.front + aside,
       n = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)],
       Z = mul(n, -1),
       X = nrm(cross([0, 1, 0], Z)),
@@ -1616,7 +2025,7 @@ export class VR {
       return null;
     }
     const fly = st === 'fly',
-      on = st === 'pick' ? !this.going : this.map && (st === 'ready' || (fly && r.phase !== 'crash'));
+      on = st === 'pick' ? !this.going : this.map && !this.guide && (st === 'ready' || (fly && r.phase !== 'crash'));
     const was = this.big > 0.03 ? this.at_ : null,
       at = (this.at_ = { ...spot });
     if (was) {
@@ -1626,7 +2035,7 @@ export class VR {
     this.big = damp(this.big, on ? spot.size : 0, on ? 5 : 12, dt);
     const k = this.big;
     if (k < 0.03) return null;
-    const h = this.psi,
+    const h = this.front,
       f = WAY(h),
       R = [Math.cos(h), 0, Math.sin(h)],
       T = rotAxis(R, at.tilt),
@@ -1673,7 +2082,7 @@ export class VR {
       });
       return { m, flown: -1, who, lit: this.at, tone: [1, 0.72, 0.32, 1] };
     }
-    if (fly && !r.mate.gone) {
+    if ((fly || st === 'ready') && !r.mate.gone) {
       const p = mark(r.mate.p, r.mate.v, 0.036, HERS),
         s = this.sg.name,
         z = nrm(mul(p, -1)),

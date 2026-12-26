@@ -6,8 +6,9 @@ import { best, keep } from './records.js';
 // does he want it? remembered, one setting for the screen and the headset
 let shown = null;
 export const path = {
+  only: null, // the flight school shows it or not, whatever he wants
   get on() {
-    return (shown ??= best('path') !== false);
+    return this.only ?? (shown ??= best('path') !== false);
   },
   set on(v) {
     shown = !!v;

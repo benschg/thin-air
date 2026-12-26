@@ -3,7 +3,7 @@
 // get them.
 // ONE is always 1, but the compiler cannot know that: a loop up to a multiple of it stays a loop. Written out in full, all of
 // this took it up to twenty seconds
-const HEX = `
+export const HEX = `
 uniform int ONE;
 vec3 m3(int l){return max(textureLod(tD,vec3(.5,.5,float(l)),9.).rgb,vec3(.02));}
 void hexes(vec2 uv,out ivec2 v,out int k,out vec3 w) {
@@ -47,13 +47,15 @@ const TILE = `
 struct Hx{vec3 c,n;};
 Hx hx(int l,vec2 uv,vec2 dx,vec2 dy,float turn,float K) {
   ivec2 I; int kk; vec3 w; hexes(uv*K,I,kk,w); w=w*w*w*w*w; w/=w.x+w.y+w.z; Hx o=Hx(vec3(0.),vec3(0.)); float W=0.;
+  // some pictures lean as a whole. turned another way in every cell, that would show as a honeycomb in low light
+  vec2 lean=textureLod(tDn,vec3(.5,.5,float(l)),12.).rg;
   for(int k=0;k<3*ONE;k++) {
     float wk=k==0?w.x:k==1?w.y:w.z;
     if(wk>.02) {
       ivec2 id=hexId(I,kk,k); vec4 h=h4(id,l+9); float a=(h.x-.5)*6.2831853*turn,c=cos(a),s=sin(a); mat2 R=mat2(c,s,-s,c);
       vec2 m=vec2(h.y>.5?-1.:1.,1.),v=vec2(id),ce=vec2(v.x+.5*v.y,.8660254*v.y)/K;
       vec3 t=vec3(R*(m*(uv-ce))+h.zw*7.,float(l)); vec2 gx=R*(m*dx),gy=R*(m*dy); vec3 C=textureGrad(tD,t,gx,gy).rgb;
-      vec4 q=textureGrad(tDn,t,gx,gy); vec2 e=vec2(q.r*2.-1.,1.-q.g*2.),g=m*(e*R); float u=wk*(.15+q.b*q.b);
+      vec4 q=textureGrad(tDn,t,gx,gy); vec2 e=vec2(q.r-lean.r,lean.g-q.g)*2.,g=m*(e*R); float u=wk*(.15+q.b*q.b);
       o.c+=u*C*(.86+.28*fract(h.x*17.)); o.n+=u*vec3(g.x,-g.y,q.b); W+=u;
     }
   }
@@ -182,17 +184,17 @@ export const RICHLAND =
   SWARD +
   GROUNDS +
   `
-in vec3 rel,bn; in vec3 s; out vec4 o;
+in vec3 rel,bn; in vec3 s; in float opn; out vec4 o;
 void main() {
   vec3 p=rel+cam.xyz,dx=dFdx(rel),dy=dFdy(rel); float d=length(rel); vec3 v=-rel/d;
-  float lx=length(dx),ly=length(dy),foot=max(lx,ly),fine=mix(foot,min(lx,ly),.35),w=rim(p.xz);
+  float lx=length(dx),ly=length(dy),foot=max(lx,ly),fine=mix(foot,min(lx,ly),.6),w=rim(p.xz);
   vec4 b=norL(p.xz,clamp(log2(foot/CELL)+.3,0.,10.)); vec3 n0=upN(b.xy); float ny=n0.y,craggy=1.-smoothstep(.44,.70,ny);
   vec4 nb=norL(p.xz,clamp(max(log2(foot/CELL)+.3,log2(12./CELL)),0.,10.)); vec3 n=normalize(n0-bn*(1.-.55*craggy));
   float ao=b.z*(1.-.35*max(s.z,0.));
   vec4 cv=textureLod(tC,(p.xz/CELL+.5)/FINE,0.); float inn=w;
   vec4 zz=hn(p.xz/310.,0.),z2=hn(p.xz/47.,clamp(log2(foot*5.),0.,8.)),z3=textureLod(tZ,p.xz/2300.,0.);
   float mac=zz.r*.5+z2.g*.2+z3.b*.3,vf=smoothstep(900.,5000.,d);
-  vec3 alb=vec3(.3),pn=vec3(0.); float ro=.92,wrap_=0.,thin=0.,rsh=1.,stand=0.,lake=0.,l1=clamp(log2(fine*12.),0.,8.);
+  vec3 alb=vec3(.3),pn=vec3(0.); float ro=.92,wrap_=0.,thin=0.,rsh=1.,stand=0.,lake=0.,white=0.,l1=clamp(log2(fine*12.),0.,8.);
   vec4 t1=hn(p.xz/21.,l1),t3=hn((p.xz+sun.xz*max(foot,.35))/21.,l1);
 #if KIND==3
   vec3 wide=photoM(p.xz,max(foot*1.5,14.)),mid=photoM(p.xz,max(foot*1.5,6.)),ph=vec3(0.);
@@ -220,7 +222,7 @@ void main() {
     pgy-=hd*(dy.y+dot(e.xz,dy.xz)/e.y);
     // and where they would still be drawn out, they are laid on from the side
     vec3 gn=cross(dx,dy);
-    if(abs(pgx.x*pgy.y-pgx.y*pgy.x)<.42*length(gn)) {
+    if(abs(pgx.x*pgy.y-pgx.y*pgy.x)<(.70+(z2.b-.5)*.3)*length(gn)) {
       vec2 t=side(gn.xz).a; pg=vec2(dot(p.xz,t),p.y); pgx=vec2(dot(dx.xz,t),dx.y); pgy=vec2(dot(dy.xz,t),dy.y);
     }
   }
@@ -233,11 +235,12 @@ void main() {
       gr=lum(g.c)/lum(m3(L)); gr=mix(1.,gr,st?mix(1.,.55,smoothstep(.25,1.,fine)):mix(.55,1.,max(S.bare,S.heath)));
       gn=g.n.xy*(st?1.2*mix(1.,.3,smoothstep(.10,.60,fine)):.8);
     }
-    float a1=1.-smoothstep(.5,2.4,fine),a2=1.-smoothstep(.12,.6,fine); gr*=1.+(t1.r-.5)*.62*a1+(t2.g-.5)*.62*a2;
+    float a1=1.-smoothstep(.5,2.4,fine),a2=1.-smoothstep(.12,.6,fine),tf=mix(.32,1.,smoothstep(.05,.55,V));
+    gr*=1.+((t1.r-.5)*.95*a1+(t2.g-.5)*.85*a2)*tf;
     float hang=smoothstep(.945,.86,ny)*smoothstep(.62,.72,ny)*V*smoothstep(.46,.62,z2.a*.5+zz.b*.5),
       st_=fract(p.y/1.05+(t1.b-.5)*2.6+(z2.b-.5)*5.),show=1.-smoothstep(.12,.42,fine);
     gr*=1.-.30*hang*show*smoothstep(.55,.95,st_);
-    gr*=1.+(t1.r-t3.r)*1.5*(1.-sun.y)*a1; gr=mix(1.,gr,a0);
+    gr*=1.+(t1.r-t3.r)*2.6*tf*(1.-sun.y)*a1; gr=mix(1.,gr,a0);
     vec3 fc=mix(ph,tinted(ph,S),V)*clamp(pow(max(gr,.02),1.35),.28,2.3),tl=vec3(0.);
     float tu=(1.-smoothstep(.09,.34,fine))*V;
     if(tu>.01) {
@@ -270,7 +273,7 @@ void main() {
       float sa=a==4?2.9:2.05; Hx A=hx(L,pg/sa,pgx/sa,pgy/sa,1.,2.); vec3 q=A.c/m3(L);
       q=clamp(mix(vec3(lum(q)),q,.35),vec3(.2),vec3(2.5)); fc*=mix(vec3(1.),q,.85*nr); gn=mix(gn,A.n.xy*1.2,.8*nr);
     }
-    ao*=1.-.35*wood*(1.-t1.r); alb=fc; pn=vec3(gn.x,0.,-gn.y)*1.05+tl; thin=veg*(1.-cliff)*(1.-snowy);
+    ao*=1.-.35*wood*(1.-t1.r); alb=fc; pn=vec3(gn.x,0.,-gn.y)*1.5+tl; thin=veg*(1.-cliff)*(1.-snowy);
   }
   if(cliff>0.) {
     Wall W=rockWall(p,n0,nb.xy,dx,dy,d,fine,wide,1.,zz,z2); float k=W.led*(1.-snowy);
@@ -295,6 +298,7 @@ void main() {
     n=normalize(mix(n,normalize(n0+lean),fo)); pn*=1.-fo; ao*=mix(1.,.40+.60*dome,fo); thin=mix(thin,.35,fo); stand=fo;
     rsh*=mix(1.,mix(1.,smoothstep(-.75,.35,dot(-a.xy,-sun.xz)*1.3+.35-a.z*.5),s2),fo);
   }
+  white=snowy;
   if(snowy>.01) {
     Hx s1=hx(5,pg/6.,pgx/6.,pgy/6.,1.,2.),s2=hx(5,p.xz/41.,dx.xz/41.,dy.xz/41.,1.,2.);
     float sn=snowy*smoothstep(.40,.60,ny+(z2.r-.5)*.1);
@@ -342,6 +346,7 @@ void main() {
   if(snow()) {
     float ln=misc.y+(z3.r-.5)*520.+(zz.r-.5)*240.,hold=ny+(z2.r-.5)*.17+(zz.b-.5)*.13+s.z*.16-dot(n0.xz,sun.xz)*.10+(n.y-n0.y)
       *.30,sn=smoothstep(ln-150.,ln+230.,p.y+(soil-.5)*300.)*smoothstep(.565,.665,hold);
+    white=sn;
     if(sn>0.) {
       Hx s1=hx(5,p.xz/6.,dx.xz/6.,dy.xz/6.,1.,2.),s2=hx(5,p.xz/41.,dx.xz/41.,dy.xz/41.,1.,2.);
       vec2 u=vec2(dot(p.xz,vec2(.8,.6)),dot(p.xz,vec2(-.6,.8))),w1=hn(u/vec2(9.,46.),clamp(log2(foot*30.),0.,8.)).rg-.5;
@@ -361,7 +366,10 @@ void main() {
     }
   }
   n=normalize(n+pn*mix(.85,.55,vf)*(1.-stand));
-  float nl=dot(n,sun.xyz),sh=shSoft(p+vec3(0.,1.2*ny,0.),foot)*smoothstep(-.10,.12,dot(n0,sun.xyz)+.06)*rsh;
+  float up=(b.w*2.-1.)*(1.-lake),bare=1.-.75*white;
+  alb*=mix(vec3(1.),up>0.?vec3(1.42,1.35,1.22):vec3(.50,.58,.54),abs(up)*bare); ao=pow(ao,1.35)*(1.+.35*bare*min(up,0.));
+  n=normalize(vec3(n.x*1.5,n.y,n.z*1.5));
+  float nl=dot(n,sun.xyz),sh=shSoft(p+vec3(0.,1.2*ny,0.),foot)*opn*smoothstep(-.10,.12,dot(n0,sun.xyz)+.06)*rsh;
   if(sh>0.&&w>0.) {
     sh*=1.-w*textureGrad(tTs,p.xz/SIZE,dx.xz/SIZE,dy.xz/SIZE).r*.94;
     if(me.w>0.) {
@@ -370,7 +378,7 @@ void main() {
         -textureLod(tMe,u,clamp(log2(t*.0093*.5*float(textureSize(tMe,0).x)/me.w),0.,6.)).r;
     }
   }
-  vec3 Es=sunC(p.y),L=alb*(Es*sh*max((nl+wrap_)/(1.+wrap_),0.)/PI+ambient(n)*mix(ao,1.,.06));
+  vec3 Es=sunC(p.y),L=alb*(Es*sh*max((nl+wrap_)/(1.+wrap_),0.)/PI+ambient(n)*vec3(.80,.86,.96)*mix(ao,1.,.06));
   L+=alb*Es*sh*thin*.17*pow(sat(dot(-v,sun.xyz)*.5+.5),3.)*vec3(1.2,1.05,.4);
   L+=alb*Es*tint.rgb*(.052*(1.-sh)*sat(.7-dot(n,sun.xyz))+.020*sat(.45-n.y))*ao;
   if(sh>0.&&d<2500.) {
@@ -412,11 +420,46 @@ void main() {
 }`,
 };
 // ---------- the sky, painted once on the six sides of a box: veils, heaped clouds, and range behind range out to the horizon
+const HEAP = `
+const float CTOP=1700.;
+float cover(vec2 a) {
+  vec2 q=a+(vec2(textureLod(tL,vec3(a.x,3900.,a.y)/9100.,0.).a,textureLod(tL,vec3(a.x,7300.,a.y)/9100.,0.).a)-.5)*5200.;
+  float c=textureLod(tL,vec3(dot(q,vec2(.88,.47)),0.,dot(q,vec2(-.47,.88)))/31000.+vec3(0.,.31,0.),0.).a*.68
+    +textureLod(tL,vec3(dot(q,vec2(.6,-.8)),0.,dot(q,vec2(.8,.6)))/9700.+vec3(0.,.77,0.),0.).a*.32;
+  return smoothstep(0.,1.,(c-mix(.62,.40,lk.w))/.15);
+}
+float heap(vec3 p,bool fine) {
+  float h=(p.y-lk.z)/CTOP; if(h<=0.||h>=1.)return 0.; vec3 w=vec3(p.x,p.y*1.15,p.z);
+  vec4 l=textureLod(tL,w/4100.,0.); float c=cover(p.xz+(l.ra-.45)*2400.*h); if(c<=0.)return 0.;
+  float body=l.r*.55+l.g*.45,u=mix(.30,1.05,c),g=smoothstep(0.,.035,h)*(1.-smoothstep(u*.45,u,h)),a=body*g-(.84-c*.58);
+  if(a<=0.)return 0.;
+  if(fine){vec4 e=textureLod(tL,w/1300.+.3,0.);a-=(1.-(e.g*.6+e.b*.4)*1.3)*.30*(1.-.75*sat(a*3.));} float s=sat(a*6.);
+  return s*s*(3.-2.*s)*smoothstep(.12,.55,c);
+}
+`;
+// the shade the clouds throw, painted once
+export const SKYSHADE = {
+  vs: `void main(){gl_Position=vec4(float(gl_VertexID&1)*4.-1.,float(gl_VertexID>>1)*4.-1.,0.,1.);}`,
+  fs:
+    `
+precision highp sampler3D; out vec4 o; uniform sampler3D tL;
+` +
+    HEAP +
+    `
+void main() {
+  vec2 g=cl.xy+gl_FragCoord.xy/1024.*cl.z; float st=CTOP/sun.y/48.,a=0.; if(lk.w<=0.){o=vec4(0.);return;}
+  for(int k=0;k<48;k++)a+=heap(vec3(g.x,lk.z,g.y)+sun.xyz*(float(k)+.5)*st,true); o=vec4(1.-exp(-a*st*.018));
+}`,
+};
 export const SKYBAKE = {
   vs: `out vec2 q;void main(){q=vec2(float(gl_VertexID&1)*4.-1.,float(gl_VertexID>>1)*4.-1.);gl_Position=vec4(q,0.,1.);}`,
-  fs: `
+  fs:
+    `
 precision highp sampler3D; in vec2 q; out vec4 o; uniform sampler3D tL; uniform vec3 X,Y,Z; uniform vec3 at,up;
-const float RG=6360.,CTOP=1700.;
+const float RG=6360.;
+` +
+    HEAP +
+    `
 vec3 sky(vec3 d) {
   float r=RG+sun.w,hz=-acos(min(1.,RG/r)),el=asin(clamp(d.y,-1.,1.)); vec2 a=normalize(d.xz+1e-6),sa=normalize(sun.xz);
   float az=acos(clamp(dot(a,sa),-1.,1.)),v=el<hz?.5-.5*sqrt(clamp((hz-el)/(PI*.5+hz),0.,1.)):.5+.5
@@ -428,18 +471,6 @@ float fb(vec2 p) {
     *.08;
 }
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
-float cover(vec2 q) {
-  float c=textureLod(tL,vec3(q.x/31000.,.31,q.y/31000.),0.).a*.68+textureLod(tL,vec3(q.x/9700.,.77,q.y/9700.),0.).a*.32;
-  return smoothstep(0.,1.,(c-mix(.62,.40,lk.w))/.15);
-}
-float heap(vec3 p,bool fine) {
-  float h=(p.y-lk.z)/CTOP; if(h<=0.||h>=1.)return 0.; float c=cover(p.xz); if(c<=0.)return 0.; vec3 w=vec3(p.x,p.y*1.15,p.z);
-  vec4 l=textureLod(tL,w/4100.,0.);
-  float body=l.r*.55+l.g*.45,u=mix(.30,1.05,c),g=smoothstep(0.,.035,h)*(1.-smoothstep(u*.45,u,h)),a=body*g-(.84-c*.58);
-  if(a<=0.)return 0.;
-  if(fine){vec4 e=textureLod(tL,w/1300.+.3,0.);a-=(1.-(e.g*.6+e.b*.4)*1.3)*.30*(1.-.75*sat(a*3.));} float s=sat(a*6.);
-  return s*s*(3.-2.*s)*smoothstep(.12,.55,c);
-}
 void main() {
   vec3 d=normalize(Z+X*q.x+Y*q.y),c0=sky(d),c=c0; float co=dot(d,sun.xyz),pM=mix(hg(co,.80),hg(co,.35),.45);
   if(d.y>.008) {

@@ -1,6 +1,6 @@
-// Shapes made on the spot: trees, shrubs, stones, the rock arches and the parachute. Every mesh is {v: Float32Array, i:
+// Shapes made on the spot: trees, shrubs, stones and the parachute. Every mesh is {v: Float32Array, i:
 // Uint32Array}.
-import { rng, sst, nrm, sub, cross } from './math.js';
+import { rng, nrm, sub, cross } from './math.js';
 import { vn3 } from './noise.js';
 const TAU = Math.PI * 2;
 // ---------- trees, one unit tall. 8 numbers a point: place, normal, place in the picture of a twig (u < 0: bark)
@@ -182,80 +182,3 @@ export const stone = (seed, l) => {
     F,
   );
 };
-// ---------- an arch of rock to fly through. own space: x across the line, y up from the line, z along it. below 0 is inside the
-// rock
-export const HOLE = [17, 19];
-export const archField = (x, y, z, seed = 0) => {
-  const w =
-      (vn3(x / 21 + seed, y / 21, z / 21) - 0.5) * 13 +
-      (vn3(x / 8, y / 8 + seed, z / 8) - 0.5) * 5 +
-      (vn3(x / 3.1, y / 3.1, z / 3.1) - 0.5) * 1.5,
-    q = y / HOLE[1],
-    hole = (Math.hypot(x / HOLE[0], q > 0 ? q : q * 0.18) - 1) * Math.min(...HOLE),
-    thick = Math.abs(z) - (9 + 4 * sst(10, 45, Math.abs(x))),
-    top = y - (40 + 9 * Math.cos(x / 26) - 0.012 * x * x),
-    side = Math.abs(x) - 62;
-  const body = Math.max(thick, top, side),
-    k = 6,
-    h = Math.max(k - Math.abs(body + hole), 0) / k,
-    d = Math.max(body, -hole) + h * h * k * 0.25;
-  return Math.max(d * 0.8 + w * 0.42 * sst(-2, 9, Math.abs(hole) + 2), -(hole - 1.2));
-};
-// surface nets
-const net = (f, lo, hi, c) => {
-  const N = lo.map((a, i) => Math.ceil((hi[i] - a) / c) + 1),
-    [nx, ny, nz] = N,
-    V = new Float32Array(nx * ny * nz),
-    at = (i, j, k) => (k * ny + j) * nx + i;
-  for (let k = 0; k < nz; k++)
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) V[at(i, j, k)] = f(lo[0] + i * c, lo[1] + j * c, lo[2] + k * c);
-  const id = new Int32Array(V.length).fill(-1),
-    P = [],
-    F = [],
-    E = [
-      [0, 1],
-      [2, 3],
-      [4, 5],
-      [6, 7],
-      [0, 2],
-      [1, 3],
-      [4, 6],
-      [5, 7],
-      [0, 4],
-      [1, 5],
-      [2, 6],
-      [3, 7],
-    ];
-  for (let k = 0; k < nz - 1; k++)
-    for (let j = 0; j < ny - 1; j++)
-      for (let i = 0; i < nx - 1; i++) {
-        const g = [];
-        for (let b = 0; b < 8; b++) g.push(V[at(i + (b & 1), j + ((b >> 1) & 1), k + (b >> 2))]);
-        let n = 0,
-          s = [0, 0, 0];
-        for (const [a, b] of E)
-          if (g[a] < 0 !== g[b] < 0) {
-            const t = g[a] / (g[a] - g[b]);
-            for (let m = 0; m < 3; m++) s[m] += ((a >> m) & 1) + (((b >> m) & 1) - ((a >> m) & 1)) * t;
-            n++;
-          }
-        if (n) {
-          id[at(i, j, k)] = P.length;
-          P.push([lo[0] + (i + s[0] / n) * c, lo[1] + (j + s[1] / n) * c, lo[2] + (k + s[2] / n) * c]);
-        }
-      }
-  for (let k = 1; k < nz - 1; k++)
-    for (let j = 1; j < ny - 1; j++)
-      for (let i = 1; i < nx - 1; i++) {
-        const a = V[at(i, j, k)] < 0,
-          q = (...o) => {
-            const v = o.map(x => id[x]);
-            a ? F.push([v[0], v[1], v[2]], [v[0], v[2], v[3]]) : F.push([v[0], v[2], v[1]], [v[0], v[3], v[2]]);
-          };
-        if (a !== V[at(i + 1, j, k)] < 0) q(at(i, j - 1, k - 1), at(i, j, k - 1), at(i, j, k), at(i, j - 1, k));
-        if (a !== V[at(i, j + 1, k)] < 0) q(at(i - 1, j, k - 1), at(i - 1, j, k), at(i, j, k), at(i, j, k - 1));
-        if (a !== V[at(i, j, k + 1)] < 0) q(at(i - 1, j - 1, k), at(i, j - 1, k), at(i, j, k), at(i - 1, j, k));
-      }
-  return skin(P, F);
-};
-export const arch = seed => net((x, y, z) => archField(x, y, z, seed), [-64, -34, -20], [64, 54, 20], 1.15);

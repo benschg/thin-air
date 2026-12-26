@@ -15,10 +15,11 @@ const METRE = 1,
   // METRE: points for a metre on the line. the multiplier leaves them alone, it belongs to flying low. LOW: whoever is this close
   // to the ground pays nothing for being elsewhere. WARN: seconds before it costs, COST: points a second then
   COST = 50;
+export const TIME = 3; // seconds he has to follow Juno off the edge (edge.js)
 export const num = n => (Math.round(n) ? (n < 0 ? '−' : '+') : '') + Math.abs(Math.round(n)).toLocaleString('en');
 // ---------- the count. sum: how much came from where. what is taken away is never more than there is
 export const begin = r => {
-  r.sum = { line: 0, low: 0, extra: 0, land: 0, off: 0, fault: 0 };
+  r.sum = { start: 0, line: 0, low: 0, extra: 0, land: 0, off: 0, fault: 0 };
   r.did = [];
   r.way = { k: 0, side: 0, up: 0, on: 0, len: 0, out: 0, costs: false, show: 0, say: '', secs: 0 };
   r.fell = null;
@@ -27,6 +28,13 @@ export const give = (r, k, n) => {
   n = Math.max(n, -r.pts);
   r.sum[k] += n;
   r.pts += n;
+  // what a late start costs is taken from the first points there are
+  if (r.debt > 0) {
+    const q = Math.min(r.debt, r.pts);
+    r.debt -= q;
+    r.pts -= q;
+    r.sum.start -= q;
+  }
   return n;
 };
 // ---------- along the line. below it one is only half as far off: that is where the ground is
@@ -69,13 +77,19 @@ export const WORD = { left: '‹ Line', right: 'Line ›', down: 'Line below', u
 // pressed after that
 export const ended = r =>
   r.phase === 'crash' ? r.t > r.end : r.phase === 'canopy' && !!r.touch && (r.skip || r.t > r.touch.t + (r.touch.rest ?? 3));
-// ---------- what gave points and what cost some: [what, how it came about, points]. never more than six rows
+// ---------- what gave points and what cost some: [what, how it came about, points]. never more than seven rows
 const some = a => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a.at(-1) : a[0] || '');
 export const tally = r => {
   const s = r.sum,
     w = r.way,
     f = r.fell,
     o = [];
+  if (r.lag !== null)
+    o.push([
+      'Start',
+      r.lag > TIME ? `${(r.lag - TIME).toFixed(1)} s late` : `${r.lag.toFixed(1)} s after ${r.land.c.rival}`,
+      s.start,
+    ]);
   o.push(
     ['Line', `${Math.round((100 * w.on) / Math.max(1, w.len))} % of the way on it`, s.line],
     ['Low', r.skimmed < 50 ? 'never close to the ground' : `${(r.skimmed / 1000).toFixed(1)} km close to the ground`, s.low],

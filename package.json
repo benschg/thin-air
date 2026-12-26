@@ -8,7 +8,7 @@
     "start": "node serve.mjs",
     "lan": "node serve.mjs --lan",
     "debug": "node serve.mjs --lan --debug",
-    "bake": "node build/pilot.mjs && node build/terrain.mjs",
+    "bake": "node build/pilot.mjs && node build/terrain.mjs && node build/arch.mjs",
     "deploy": "vercel deploy --prod",
     "format": "npx prettier@3 --write \"src/*.js\" \"build/*.mjs\" serve.mjs index.html style.css"
   }

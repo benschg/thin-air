@@ -6,7 +6,7 @@ import { vn3 } from './noise.js';
 import { Canopy, T, NU, NV, still } from './canopy.js';
 import { Cloth, surf } from './cloth.js';
 import { LINKS, KEYS, ROOM, lineRest, brakeRest } from './chute.js';
-import { Rig, between, HANG, lerp, SOLE, TOE, ORIGIN } from './rig.js';
+import { Rig, between, HANG, posed, two, lerp, SOLE, TOE, ORIGIN } from './rig.js';
 import { groundAt, houseAt } from './ragdoll.js';
 const N = NU * NV,
   UP = [0, 1, 0],
@@ -14,13 +14,7 @@ const N = NU * NV,
   LEG = 0.846,
   WIDTH = 0.24; // TALL: from the ground to the place he is drawn at when he stands straight
 const way = h => [Math.sin(h), 0, -Math.cos(h)],
-  P = o => ({ ...HANG, ...o }),
-  both = (k, v) => ({ [k + 'r']: v, [k + 'l']: v }),
-  two = o => {
-    const q = {};
-    for (const k in o) Object.assign(q, both(k, o[k]));
-    return q;
-  };
+  P = posed;
 // ---------- how he holds himself
 const REACH = P({
     back: [0.1, 0, 0],
@@ -452,7 +446,10 @@ export class Under {
     }
     this.w = w;
     // hands: one down turns, both down brake. in the headset every hand pulls its own side
-    let l, q;
+    let l,
+      q,
+      front = 0,
+      more = 0;
     if (inp.pull) {
       l = clamp((inp.pull[0] - 0.12) / 0.8, 0, 1);
       q = clamp((inp.pull[1] - 0.12) / 0.8, 0, 1);
@@ -460,6 +457,11 @@ export class Under {
         y = Math.max(0, -inp.y);
       l = Math.max(l, -x, y);
       q = Math.max(q, x, y);
+      // a hand that squeezes has the front riser of its side instead of the toggle
+      if (inp.front) {
+        front = (inp.front[0] + inp.front[1]) / 2;
+        more = inp.front[1] - inp.front[0];
+      }
     } else {
       const y = Math.max(0, -inp.y),
         x = inp.x;
@@ -468,7 +470,9 @@ export class Under {
     }
     if (this.auto) ({ l, r: q } = this.auto(this, agl));
     else if (r.auto && agl < 4.2) l = q = 1;
-    c.step(dt, { l, r: q, d: Math.max(0, inp.y || 0) * (l + q < 0.3 ? 1 : 0) }, w, agl, (k, v) => this.say(k, v));
+    c.step(dt, { l, r: q, d: Math.max(front, Math.max(0, inp.y || 0) * (l + q < 0.3 ? 1 : 0)), e: more }, w, agl, (k, v) =>
+      this.say(k, v),
+    );
     f.p = mad(f.p, f.v, dt);
     r.near = L.near(f.p, 6);
     r.turn = c.turn;
@@ -1396,7 +1400,8 @@ export class Under {
               if (!q) return null;
               const p = add(e, q),
                 s = this.rig.shoulder(1 - i, this.B);
-              return { p: mad(p, nrm(sub(p, s)), -0.085), k: this.hold };
+              // his own hands are where he has them, also while the canopy opens
+              return { p: mad(p, nrm(sub(p, s)), -0.085), k: this.r.own ? 1 : this.hold };
             })
           : [];
     this.B = this.rig.solve(M, p, this.plant(), [g[1], g[0]]);

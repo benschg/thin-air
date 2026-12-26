@@ -8,13 +8,16 @@ import { LOOK, LAYERS } from './look.js';
 import { STRIDE, levels, level, extras } from './pilot.js';
 import { SUITS, JUNO } from './suits.js';
 import { TREES, house } from './trees.js';
-import { works } from './works.js';
+import { stand } from './works.js';
 import { air } from './wind.js';
 import { join } from './outside.js';
 import { Streaks, ROW } from './streaks.js';
+import { Shade } from './shade.js';
 import { ribbon, HEAD, BACK, MOST } from './way.js';
 import { CHUTE, CHUTE_S, chuteMesh, ROOM } from './chute.js';
 import { Sea } from './water.js';
+import { ARCH, CORNERS } from './archlook.js';
+import { arches, netOf, seen } from './arch.js';
 import { inView, clamp, mix, sst, viewProj, ortho, halton, mul, mad, sub, add, dot, cross, nrm, rng } from './math.js';
 const NEAR = 0.12,
   NOTHING = new Float32Array(4),
@@ -45,7 +48,7 @@ export class Gpu {
       D = await ad.requestDevice({
         requiredFeatures: [...(ts ? ['timestamp-query'] : []), ...(f32 ? ['float32-filterable'] : [])],
         requiredLimits: {
-          maxSampledTexturesPerShaderStage: Math.min(24, ad.limits.maxSampledTexturesPerShaderStage),
+          maxSampledTexturesPerShaderStage: Math.min(26, ad.limits.maxSampledTexturesPerShaderStage),
           maxBufferSize: Math.max(268435456, Math.min(1073741824, ad.limits.maxBufferSize)),
         },
       });
@@ -58,7 +61,7 @@ export class Gpu {
       f32,
       bad: '',
       info: ad.info || {},
-      room: D.limits.maxSampledTexturesPerShaderStage >= 24 && D.limits.maxTextureDimension2D >= 8192,
+      room: D.limits.maxSampledTexturesPerShaderStage >= 26 && D.limits.maxTextureDimension2D >= 8192,
     });
     D.addEventListener('uncapturederror', e => {
       if (g.bad.length < 4000) g.bad += e.error.message + '\n';
@@ -70,28 +73,48 @@ export class Gpu {
     });
     return g;
   }
+  // one place on this card. several can be under way: while one is being built, the player may choose another. drop(): it is not
+  // wanted any more. what it has on the card is given back once nothing works on it
+  scene() {
+    return Object.assign(Object.create(this), { made: [], gone: false });
+  }
+  async drop() {
+    this.gone = true;
+    await this.busy?.catch(() => {});
+    for (const t of this.made || []) t.destroy();
+    this.made = [];
+  }
   buf(a, u) {
     const b = this.D.createBuffer({ size: Math.ceil(a.byteLength / 4) * 4, usage: u | BU.COPY_DST, mappedAtCreation: true });
     new Uint8Array(b.getMappedRange()).set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
     b.unmap();
+    this.made?.push(b);
     return b;
   }
   tex(w, h, f, o = {}) {
-    return this.D.createTexture({
+    const t = this.D.createTexture({
       size: [w, h, o.n || 1],
       format: f,
       mipLevelCount: o.mips || 1,
       usage: o.u ?? TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING,
     });
+    this.made?.push(t);
+    return t;
   }
-  async load(world, pilot, img, step) {
+  // world: at first only what is known of the place beforehand: c, N, cell, rough, ring, and what is still on its way: go (from
+  // when on it is worth the trouble), photo, land. pilot is on its way too. rest: a pause between two pieces of work, so that
+  // the page stays smooth meanwhile. it throws once the place is dropped (src/level.js)
+  load(...a) {
+    return (this.busy = this.load_(...a));
+  }
+  async load_(world, pilot, img, step, rest) {
     const D = this.D,
       L = (this.L = world),
       c = world.c,
       look = (this.look = LOOK[c.name]);
     const kinds = (c.trees || ['fir', 'shrub']).map(k => TREES[k]);
     this.codes = kinds.map(k => k.code);
-    const F = (this.F = new Float32Array(160)),
+    const F = (this.F = new Float32Array(168)),
       fB = (this.fB = D.createBuffer({ size: F.byteLength, usage: BU.UNIFORM | BU.COPY_DST })),
       V = GPUShaderStage.VERTEX,
       FS = GPUShaderStage.FRAGMENT,
@@ -124,7 +147,7 @@ export class Gpu {
         { binding: 1, visibility: VF, sampler: {} },
         { binding: 2, visibility: VF, sampler: {} },
         { binding: 3, visibility: VF, sampler: { type: 'comparison' } },
-        ...[4, 5, 6, 7, 8, 9, 10, 11, 15, ...(own ? [19] : []), ...(out ? [20, 21, 23, 24] : [])].map(b => ({
+        ...[4, 5, 6, 7, 8, 9, 10, 11, 15, 25, 26, ...(own ? [19] : []), ...(out ? [20, 21, 23, 24] : [])].map(b => ({
           binding: b,
           ...t2,
         })),
@@ -198,6 +221,8 @@ export class Gpu {
     if (look.deck) mk('deck', pl(bgl), mS, 'vsD', 'fsD', [], ds(), tg, { vc: { DK: look.deck }, fc: { DK: look.deck } });
     mk('tree', pl(bgl), mT, 'vsT', 'fsT', [vT, I8()], ds());
     mk('board', pl(bgl), mT, 'vsB', 'fsB', [I8()], ds());
+    mk('shadeAll', pl(bgl), mT, 'vsAll', 'fsAll', [], null, [{ format: 'r8unorm' }]);
+    mk('shadeSky', pl(bgl, this.cgl), mS, 'vs', 'fsC', [], null, [{ format: 'r8unorm' }]);
     if (out) mk('ring', pl(bgl), mT, 'vsY', 'fsY', [I8()], ds());
     mk('rock', pl(bgl), mT, 'vsR', 'fsR', [vR, I8()], ds());
     mk('pebble', pl(bgl), mT, 'vsG', 'fsR', [vR], ds());
@@ -210,7 +235,12 @@ export class Gpu {
     for (const li of [0, 1]) {
       mk('treeS' + li, pl(sgl), mT, 'vsTS', 'fsTS', [vT, I8()], shd, [], { vc: { LI: li } });
       mk('boardS' + li, pl(sgl), mT, 'vsBS', 'fsBS', [I8()], shd, [], { vc: { LI: li } });
-      mk('rockS' + li, pl(sgl), mT, 'vsRS', null, [vR, I8()], shd, [], { vc: { LI: li } });
+      if (!li) mk('rockS0', pl(sgl), mT, 'vsRS', null, [vR, I8()], shd, [], { vc: { LI: 0 } });
+    }
+    if (c.arches.length) {
+      const m = mod(ARCH, 'arch');
+      mk('arch', pl(bgl), m, 'vsA', 'fsA', CORNERS, ds());
+      for (const li of [0, 1]) mk('archS' + li, pl(sgl), m, 'vsAS', null, CORNERS, shd, [], { vc: { LA: li } });
     }
     const vP = [
         {
@@ -352,7 +382,7 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
     step('ground');
     // a real place has its photo: 4096 dots over all the land, and as many over the near part of it, or 8192
     const photo = async (b, n) => {
-        const m = await createImageBitmap(new Blob([b]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+        const m = await createImageBitmap(new Blob([await b]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
         if (m.width === n) return m;
         const s = await createImageBitmap(m, {
           resizeWidth: n,
@@ -365,14 +395,15 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
         return s;
       },
       PF = 'rgba8unorm-srgb',
-      lay_ = (t, source, z) => {
-        for (let y = 0; y < source.height; y += 2048)
-          D.queue.copyExternalImageToTexture({ source, origin: [0, y] }, { texture: t, origin: [0, y, z] }, [
-            source.width,
-            Math.min(2048, source.height),
-          ]);
+      lay_ = async (t, source, z) => {
+        for (let y = 0; y < source.height; y += 1024) {
+          D.queue.copyExternalImageToTexture({ source, origin: [0, y] }, { texture: t, origin: [0, y, z] }, [source.width, 1024]);
+          await rest();
+        }
         source.close();
       };
+    await world.go;
+    await rest();
     // with a ring to come the near one lies by itself, for wide map and ring share a stack
     const pn = sharp ? 8192 : 4096,
       pf = 4096,
@@ -381,13 +412,17 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
       tQ = own ? this.tex(pn, pn, PF, { mips: ln(pn) + 1, u: all }) : this.tex(1, 1, 'rgba8unorm');
     if (c.real) {
       const [n, f] = await Promise.all([photo(world.photo.near, pn), photo(world.photo.far, pf)]);
-      lay_(tP, f, 0);
+      await lay_(tP, f, 0);
       if (own) {
-        lay_(tQ, n, 0);
+        await lay_(tQ, n, 0);
         mips(tQ, 1, ln(pn) + 1, PF);
-      } else lay_(tP, n, 1);
+      } else await lay_(tP, n, 1);
       mips(tP, own ? 1 : 2, ln(pf) + 1, PF);
+      step('photo');
     }
+    world = this.L = await world.land;
+    const shade = new Shade(this);
+    await rest();
     const tZ = this.tex(256, 256, 'rgba8unorm', { mips: 9, u: all });
     D.queue.writeTexture({ texture: tZ }, soft(256), { bytesPerRow: 1024 }, [256, 256]);
     mips(tZ, 1, 9, 'rgba8unorm');
@@ -423,7 +458,7 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
       },
       lv = (t, i) => t.createView({ baseMipLevel: i, mipLevelCount: 1 }),
       SB = TU.STORAGE_BINDING | TU.TEXTURE_BINDING;
-    const strips = async (t, a, N, z, rest) => {
+    const strips = async (t, a, N, z) => {
         for (let y = 0; y < N; y += 256) {
           D.queue.writeTexture(
             { texture: t, origin: [0, y, z] },
@@ -431,15 +466,15 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
             { bytesPerRow: N * 4 },
             [N, 256],
           );
-          if (rest) await rest();
+          await rest();
         }
       },
-      raise = async (H, S, N, cell, rest) => {
+      raise = async (H, S, N, cell) => {
         const hi = N > FAR,
           L1 = hi ? 10 : 8,
           up = async a => {
             const t = this.tex(N, N, 'r32float', { u: TU.TEXTURE_BINDING | TU.COPY_DST });
-            await strips(t, a, N, 0, rest);
+            await strips(t, a, N, 0);
             return t;
           },
           a = await up(H),
@@ -457,7 +492,7 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
           N,
           N,
         );
-        if (rest) await rest();
+        await rest();
         for (let i = 1; i < L1; i++)
           run(
             kH,
@@ -481,11 +516,11 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
             N,
             tall,
           );
-          if (rest) await rest();
+          await rest();
         }
         a.destroy();
         b.destroy();
-        if (rest) await rest();
+        await rest();
         for (let i = 1; i <= L1; i++)
           run(
             kH2,
@@ -500,7 +535,6 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
       };
     const [tH, tN] = await raise(world.H, world.S, N1, cell),
       [tHf, tNf] = await raise(world.F, world.Sf, world.FN, world.Fc);
-    world.Sf = null;
     step('heights');
     // ---------- air
     const lM = mod(W.LUTS, 'air'),
@@ -597,6 +631,7 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
             [15, tZ.createView()],
             [16, arr(tW)],
             [17, arr(this.tSh)],
+            ...shade.now.map((t, i) => [25 + i, t.createView()]),
             [18, arr(X.P)],
             ...(own ? [[19, tQ.createView()]] : []),
             ...(out
@@ -618,11 +653,10 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
     // the finer country outside has arrived (src/outside.js). the card gets it in small pieces, one with every picture, then the
     // old country passes into it within four seconds: the ground takes its new shape, the photo gets sharper, at last trees and
     // houses grow.
-    // if the card has no room for it, everything stays as it is. at once: nobody is watching yet
+    // if the card has no room for it, everything stays as it is. seen: is somebody watching already? if not, it is simply there
     this.grow = 0;
-    this.widen = async (o, at_once) => {
-      const rest = at_once ? null : () => new Promise(requestAnimationFrame),
-        q = o.out,
+    this.widen = async (o, seen) => {
+      const q = o.out,
         n = q.photo,
         X = {},
         made = [],
@@ -645,18 +679,18 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
             D.queue.copyExternalImageToTexture({ source }, { texture: X.P, origin: [0, y, z] }, [n, source.height]);
             y += source.height;
             source.close();
-            if (rest) await rest();
+            await rest();
           }
         }
         for (const z of [0, 1]) {
           mips(X.P, z + 1, ln(n) + 1, PF, 1, z);
-          if (rest) await rest();
+          await rest();
         }
-        [X.Hf, X.Nf] = await raise(o.F, o.Sf, q.wide.n, q.wide.cell, rest);
-        [X.Hr, X.Nr] = await raise(o.R, o.Sr, q.ring.n, q.ring.cell, rest);
+        [X.Hf, X.Nf] = await raise(o.F, o.Sf, q.wide.n, q.wide.cell);
+        [X.Hr, X.Nr] = await raise(o.R, o.Sr, q.ring.n, q.ring.cell);
         made.push(X.Hf, X.Nf, X.Hr, X.Nr);
         X.G = T(2048, 2048, 'rgba8unorm', { n: 2, u: TU.TEXTURE_BINDING | TU.COPY_DST });
-        for (const z of [0, 1]) await strips(X.G, o.grows.subarray(z << 24, (z + 1) << 24), 2048, z, rest);
+        for (const z of [0, 1]) await strips(X.G, o.grows.subarray(z << 24, (z + 1) << 24), 2048, z);
       } catch (e) {
         bad = e.message;
       }
@@ -681,7 +715,7 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
         show(now);
         D.queue.onSubmittedWorkDone().then(() => old.forEach(t => t.destroy()));
       };
-      if (!at_once) {
+      if (seen()) {
         swap({ ...X, Ho: now.Hf, No: now.Nf });
         this.grow = 1e-3;
         while (this.grow < 1) await rest();
@@ -735,17 +769,27 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
     // ---------- shapes
     const VB = BU.VERTEX,
       IB = BU.INDEX,
-      mesh = (m, s) => ({ v: this.buf(m.v, VB), i: this.buf(m.i, IB), n: m.i.length, s });
+      mesh = (m, s) => ({ v: this.buf(m.v, VB), i: this.buf(m.i, IB), n: m.i.length, s }),
+      tree = [null, null];
+    for (const [i, k] of kinds.entries())
+      if (world.treeKinds[i]) {
+        tree[i] = [];
+        for (const f of k.fine || k.mesh) {
+          tree[i].push(mesh(f()));
+          await rest();
+        }
+      }
     this.M = {
-      tree: kinds.map((k, i) => (world.treeKinds[i] ? (k.fine || k.mesh).map(f => mesh(f())) : null)),
+      tree,
       pebble: mesh(T.stone(2, 2)),
       house: mesh(house()),
       stone: [0, 1, 2].map(s => [mesh(T.stone(s, 0)), mesh(T.stone(s, 1))]),
-      arch: world.arches.map(a => ({
-        ...mesh(T.arch(a.seed)),
-        inst: this.buf(new Float32Array([...a.p, 1, a.yaw, 6, 0.5, 0]), VB),
-        p: a.p,
-      })),
+      arch: arches(
+        world,
+        mesh,
+        a => this.buf(a, VB),
+        () => !this.gone && this.L === world,
+      ),
       chute: [0, 1, 2].map(l => {
         const m = chuteMesh(l);
         return { ...mesh(m), skin: m.skin, small: m.small };
@@ -755,6 +799,7 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
     // just worked out
     this.M.grid = {};
     for (const n of [32, 64, 128]) {
+      await rest();
       const q = [],
         ix = [],
         T = 4;
@@ -783,8 +828,10 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
       this.M.grid[n] = mesh({ v: new Float32Array(q), i: new Uint32Array(ix) });
     }
     this.mesh ??= MESH.length - 1;
+    await rest();
     {
-      const q = levels(pilot.data, pilot.nv);
+      const { data, nv } = await pilot,
+        q = levels(data, nv);
       this.M.pilot = { v: this.buf(q.v, VB), i: this.buf(q.i, IB), L: q.L };
     }
     this.iT = this.buf(world.treeSet.o, VB);
@@ -806,8 +853,11 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
       r1: 8 * 2400,
       rs: 8 * 1600,
       puff: 12 * 1600,
-    }))
-      this.dyn[k] = { a: new Float32Array(n), n: 0, b: D.createBuffer({ size: n * 4, usage: VB | BU.COPY_DST }) };
+    })) {
+      const b = D.createBuffer({ size: n * 4, usage: VB | BU.COPY_DST });
+      this.made?.push(b);
+      this.dyn[k] = { a: new Float32Array(n), n: 0, b };
+    }
     this.dwell = () => {
       this.iH?.destroy();
       this.iH = null;
@@ -820,12 +870,9 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
       this.nHa = H.length / 6;
     };
     this.dwell();
-    this.built = works(world).map(([m, a, turn]) => ({
-      ...mesh(m),
-      a: new Float32Array(a),
-      b: this.buf(new Float32Array(a), VB),
-      turn,
-    }));
+    await rest();
+    this.stock = new Map();
+    this.ends();
     this.WF = 22 * 16 + 8 + 40;
     this.wA = new Float32Array(this.WF * 2);
     this.wB = D.createBuffer({ size: this.wA.byteLength, usage: BU.STORAGE | BU.COPY_DST });
@@ -835,21 +882,19 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
     await built_;
     this.sea = await sea;
     step('shaders');
+    await rest();
     // ---------- a tree has its picture taken
     {
       const w = 512,
         h = 1024,
         lay = (o, n) => tW.createView({ dimension: '2d-array', baseArrayLayer: o, arrayLayerCount: n });
-      kinds.forEach((k, i) => {
-        if (this.M.tree[i])
-          k.pics.forEach((f, j) =>
-            D.queue.copyExternalImageToTexture(
-              { source: f(w, h) },
-              { texture: tW, origin: [0, 0, i * 2 + j], premultipliedAlpha: true },
-              [w, h],
-            ),
-          );
-      });
+      for (const [i, k] of kinds.entries())
+        for (const [j, f] of k.pics.entries()) {
+          if (!this.M.tree[i]) continue;
+          const to = { texture: tW, origin: [0, 0, i * 2 + j], premultipliedAlpha: true };
+          D.queue.copyExternalImageToTexture({ source: f(w, h) }, to, [w, h]);
+          await rest();
+        }
       mips(tW, 4, 8, 'rgba8unorm', 1.06);
       const p = P.shot,
         z = this.tex(w, h, 'depth32float');
@@ -930,6 +975,13 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
       mips(tW, 12, 8, 'rgba8unorm', 1.07, 4);
     }
     this.shV = [0, 1, 2].map(i => this.tSh.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 }));
+    this.paint = () => {
+      const old = shade.now;
+      shade.paint(mips);
+      show(now);
+      for (const t of old) t.destroy();
+    };
+    this.paint();
     this.eye = [0, 1].map(() => this.tex(1, 1, HDR, { u: TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING | TU.COPY_SRC }));
     this.none = this.tex(1, 1, HDR);
     this.fr = 0;
@@ -945,6 +997,22 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
     this.gpuMs = 0;
     await D.queue.onSubmittedWorkDone();
     return this;
+  }
+  // what stands at the two ends of the line
+  ends() {
+    this.built = stand(
+      this.L,
+      this.stock,
+      (m, a) => ({ v: this.buf(m.v, BU.VERTEX), i: this.buf(m.i, BU.INDEX), n: m.i.length, b: this.buf(a, BU.VERTEX) }),
+      w => this.D.queue.writeBuffer(w.b, 0, w.a),
+    );
+  }
+  // another line has been taken: all that moves there, and its shade with it
+  turned() {
+    const where = () => this.built.map(w => [w.name, ...w.a.subarray(0, 3)]).join(),
+      was = where();
+    this.ends();
+    if (where() !== was) this.paint();
   }
   size(cw, ch, rs = 1) {
     const D = this.D,
@@ -1082,7 +1150,24 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
       WOODS[this.mesh || 0] ?? 9500,
       ...(this.grow > 0 ? [12 * (1 - g) ** 2, sst(0.6, 1, this.grow), Math.max(g, 0.001)] : [0, 0, 0]),
     ]);
+    put(160, this.cloudAt);
+    put(164, [SIZE / this.wide, 0, 0, 0]);
     this.half = [1 / fx, 1 / fy];
+  }
+  // what stands on the inner square besides trees and never moves, for the shadow map in F.lb
+  stands(k) {
+    const { M, P } = this,
+      one = (m, inst, n = 1) => {
+        k.setVertexBuffer(0, m.v);
+        k.setIndexBuffer(m.i, 'uint32');
+        k.setVertexBuffer(1, inst);
+        k.drawIndexed(m.n, n);
+      };
+    k.setPipeline(P.houseS1);
+    if (this.nH) one(M.house, this.iH, this.nH);
+    for (const w of this.built) one(w, w.b);
+    if (M.arch.length) k.setPipeline(P.archS1);
+    for (const a of M.arch) one(a.nets.at(-2) || a.nets[0], a.inst);
   }
   // is a ball inside the picture? c relative to the camera
   sees(x, y, z, r) {
@@ -1433,6 +1518,21 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
         k.setIndexBuffer(m.i, 'uint32');
         k.drawIndexed((skins && !ch.small ? m.skin : m.n) - a, 1, a);
       },
+      // shade: thrown by the middle net, nobody can tell which one it was
+      arch = (k, shade) => {
+        for (const a of M.arch)
+          if (shade || this.sees(...sub(a.ball, cam.c), a.ball[3])) {
+            const m = netOf(a, cam.c, shade ? [-1e9, 900] : undefined);
+            k.setPipeline(shade ? P.archS0 : P.arch);
+            k.setVertexBuffer(0, m.v);
+            k.setIndexBuffer(m.i, 'uint32');
+            k.setVertexBuffer(1, a.inst);
+            for (const [from, n] of shade
+              ? [[0, m.n]]
+              : seen(m, (x, y, z, r) => this.sees(x - cam.c[0], y - cam.c[1], z - cam.c[2], r)))
+              k.drawIndexed(n, 1, from);
+          }
+      },
       stones = (k, q, l) => {
         for (let s = 0; s < 3; s++) {
           const a = s ? q.by[s] : 0,
@@ -1458,7 +1558,7 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
       }
       k.setPipeline(P.rockS0);
       stones(k, d.rs, 1);
-      for (const a of M.arch) mesh(k, a, a.inst, 1);
+      arch(k, true);
       k.setPipeline(P.pilotS0);
       k.setBindGroup(1, this.wg);
       pilots(k, 0, 40);
@@ -1476,12 +1576,7 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
         k.setVertexBuffer(0, d.sb.b);
         k.draw(6, d.sb.n);
       }
-      if (this.built.length) {
-        k.setPipeline(P.houseS1);
-        for (const w of this.built) mesh(k, w, w.b, 1);
-      }
-      k.setPipeline(P.rockS1);
-      for (const a of M.arch) mesh(k, a, a.inst, 1);
+      this.stands(k);
       k.end();
     }
     {
@@ -1512,7 +1607,7 @@ struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
       k.setPipeline(P.rock);
       stones(k, d.r0, 0);
       stones(k, d.r1, 1);
-      for (const a of M.arch) if (this.sees(...sub(a.p, cam.c), 90)) mesh(k, a, a.inst, 1);
+      arch(k);
       k.setPipeline(P.tree);
       for (const i of [0, 1])
         for (const l of [0, 1, 2]) {

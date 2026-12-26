@@ -3,21 +3,26 @@ import { FINE, SIZE, FAR, FCELL, FOFF, DS, linesOf } from './courses.js';
 import { clamp, sst, mad, dot } from './math.js';
 import { bump } from './noise.js';
 import { Path } from './flight.js';
-import { archField } from './things.js';
+import { split, archNear } from './arch.js';
 import { domeField } from './works.js';
+import { fetched } from './fetched.js';
 export const unpack = (b, N, q, low = 0) => {
-  const H = new Float32Array(N * N),
-    V = new Uint16Array(N * N),
-    M = N * N;
-  for (let j = 0, p = 0; j < N; j++)
+  const M = N * N,
+    H = new Float32Array(M),
+    row = new Uint16Array(N), // the row above
+    y0 = low - 500;
+  for (let j = 0, p = 0; j < N; j++) {
+    let v = 0,
+      was = 0;
     for (let i = 0; i < N; i++, p++) {
       const z = b[p] | (b[M + p] << 8),
-        d = z & 1 ? ~(z >> 1) : z >> 1,
-        e = i && j ? V[p - 1] + V[p - N] - V[p - N - 1] : i ? V[p - 1] : j ? V[p - N] : 0,
-        v = (e + d) & 65535;
-      V[p] = v;
-      H[p] = v / q - 500 + low;
+        up = row[i];
+      v = (v + up - was + ((z >> 1) ^ -(z & 1))) & 65535;
+      was = up;
+      row[i] = v;
+      H[p] = v / q + y0;
     }
+  }
   return H;
 };
 const w0 = t => ((1 - t) * (1 - t) * (1 - t)) / 6,
@@ -83,11 +88,13 @@ export class Land {
     this.sun = [Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)];
     this.houses = path.houses || [];
     this.domes = path.domes || [];
+    const [stuff, rock] = split(things);
+    this.rock = rock;
     this.take(path);
     this.Sf = this.shade(this.F, FAR, FCELL, null);
     this.S = this.shade(this.H, N, this.cell, (x, z) => lin(this.Sf, FAR, (x - FOFF) / FCELL, (z - FOFF) / FCELL));
     this.bounds();
-    this.place(things);
+    this.place(stuff);
   }
   // the line that is flown. a place can have several, and changing it changes nothing else. the rock arches stand on the first
   // one
@@ -122,7 +129,7 @@ export class Land {
           }
         });
       }
-      return { s: at, p: [p[0], p[1] - 3, p[2]], yaw: Math.atan2(f[0], -f[2]), seed: c.seed + i * 3.7 };
+      return { s: at, p: [p[0], p[1] - 3, p[2]], yaw: Math.atan2(f[0], -f[2]), rock: this.rock[i] };
     });
   }
   // the lower edge of the sunlight over every point: whatever stands higher than this is in the sun
@@ -242,28 +249,11 @@ export class Land {
       k = 'water';
     }
     for (const a of this.arches) {
-      const c = Math.cos(a.yaw),
-        s = Math.sin(a.yaw),
-        dx = p[0] - a.p[0],
-        dz = p[2] - a.p[2],
-        y = p[1] - a.p[1],
-        x = dx * c + dz * s,
-        z = -dx * s + dz * c;
-      if (Math.abs(z) < 22 && Math.abs(x) < 64 && y > -30 && y < 56) {
-        const f = archField(x, y, z, a.seed);
-        if (f < d) {
-          const e = 0.4,
-            g = [
-              archField(x + e, y, z, a.seed) - archField(x - e, y, z, a.seed),
-              archField(x, y + e, z, a.seed) - archField(x, y - e, z, a.seed),
-              archField(x, y, z + e, a.seed) - archField(x, y, z - e, a.seed),
-            ],
-            l = Math.hypot(...g) || 1;
-          d = f;
-          n = [(g[0] * c - g[2] * s) / l, g[1] / l, (g[0] * s + g[2] * c) / l];
-          at = mad(p, n, -f);
-          k = 'arch';
-        }
+      const q = archNear(a, p, d);
+      if (q) {
+        [d, n] = q;
+        at = mad(p, n, -d);
+        k = 'arch';
       }
     }
     for (const o of this.domes)
@@ -507,16 +497,23 @@ export class Land {
 }
 // the land, made beside the picture: that takes a second, and nothing stands still meanwhile. where there are no workers it is
 // made here
-export const makeLand = (...a) =>
-  new Promise(ok => {
-    const own = () => ok(new Land(...a));
-    let w;
+// near, far, cover, things may be addresses: then the worker fetches them itself, and say() hears how far it is. stop(): it is not
+// wanted any more
+export const makeLand = (...a) => {
+  let w, p;
+  const say = (...q) => p.say?.(...q);
+  p = new Promise((ok, no) => {
+    const own = () =>
+      Promise.all(a.slice(1, 5).map((x, i) => (typeof x === 'string' ? fetched(x, (...q) => say(i, ...q)) : x)))
+        .then(f => ok(new Land(a[0], ...f, a[5])))
+        .catch(no);
     try {
       w = new Worker(new URL('./landwork.js', import.meta.url), { type: 'module' });
     } catch {
       return own();
     }
     w.onmessage = m => {
+      if (m.data.got) return say(...m.data.got);
       w.terminate();
       if (m.data.bad) {
         console.warn(m.data.bad);
@@ -532,3 +529,5 @@ export const makeLand = (...a) =>
     };
     w.postMessage(a);
   });
+  return Object.assign(p, { stop: () => w?.terminate() });
+};

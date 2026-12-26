@@ -1,18 +1,21 @@
 // Puts it together: files, keys, the loop, and what stands on the glass.
 import { COURSES, linesOf, wayOf } from './courses.js';
 import { Gpu, MESH } from './gpu.js';
-import { makeLand } from './land.js';
 import { outside } from './outside.js';
 import { Run } from './game.js';
 import { Sound } from './sound.js';
 import { Start, keep, best } from './start.js';
+import { flew } from './records.js';
 import { Plan } from './plan.js';
+import { Level } from './level.js';
+import { Curtain } from './curtain.js';
 import { result, early } from './result.js';
-import { ended, WORD, num } from './score.js';
+import { ended, WORD, num, TIME } from './score.js';
+import { since } from './edge.js';
 import { path } from './way.js';
 import { away, todo } from './spot.js';
 import { wardrobe } from './wardrobe.js';
-import { windOf, air } from './wind.js';
+import { air } from './wind.js';
 import { clamp, sst, damp, dot } from './math.js';
 import { $ } from './dom.js';
 const Q = new URLSearchParams(location.search),
@@ -23,17 +26,30 @@ const say = (t, bad) => {
   $('msg').hidden = !t;
   if (bad) window.BAD = (window.BAD || '') + t + '\n';
 };
-// ---------- files. each says at once what it weighs, so that the line fills up evenly
-let got = 0,
-  want = 1,
-  tell = () => {};
-const bytes = async n => {
+// ---------- files. each says at once what it weighs, so that the line fills up evenly. what a mountain needs that the player has
+// turned away from is not fetched to the end
+let tell = () => {};
+const weight = new Map(),
+  cuts = new Map(),
+  came = names => {
+    let a = 0,
+      b = 0;
+    for (const n of names) {
+      const w = weight.get(n) || [0, 2e6];
+      a += w[0];
+      b += w[1];
+    }
+    return a / b;
+  };
+const bytes = async (n, priority = 'auto') => {
+  const [place, rest] = n.split('/'),
+    cut = rest && (cuts.get(place) || cuts.set(place, new AbortController()).get(place));
   for (let t = 1; ; t++) {
     let mine = 0;
     try {
-      const r = await fetch('assets/' + n);
+      const r = await fetch('assets/' + n, { priority, signal: cut?.signal });
       if (!r.ok) throw new Error(r.status);
-      if (t === 1) want += +r.headers.get('content-length') || 0;
+      const all = +r.headers.get('content-length') || 0;
       const R = r.body.getReader(),
         P = [];
       for (;;) {
@@ -41,9 +57,10 @@ const bytes = async n => {
         if (done) break;
         P.push(value);
         mine += value.length;
-        got += value.length;
+        weight.set(n, [mine, Math.max(mine, all)]);
         tell();
       }
+      weight.set(n, [mine, mine]);
       const o = new Uint8Array(mine);
       let k = 0;
       for (const p of P) {
@@ -52,7 +69,8 @@ const bytes = async n => {
       }
       return o;
     } catch {
-      got -= mine;
+      weight.delete(n);
+      if (cut?.signal.aborted) throw new Error('No longer wanted.');
       if (t > 2) throw new Error(`"${n}" did not arrive. Please check the connection and reload.`);
       await new Promise(f => setTimeout(f, 500 * t));
     }
@@ -65,9 +83,22 @@ const unzip = async n =>
   json = async n => JSON.parse(new TextDecoder().decode(await bytes(n))),
   kept = new Map(),
   once = (k, f) => {
-    if (!kept.has(k)) kept.set(k, f());
+    if (!kept.has(k)) {
+      const p = f();
+      p.catch(() => {});
+      kept.set(k, p);
+    }
     return kept.get(k);
   };
+// only this place still matters
+const only = c => {
+  for (const q of COURSES)
+    if (q !== c) {
+      cuts.get(q.name)?.abort();
+      cuts.delete(q.name);
+      for (const k of kept.keys()) if (k.startsWith(q.name)) kept.delete(k);
+    }
+};
 const img = n =>
   once(n, async () => createImageBitmap(new Blob([await bytes(n)]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
 // some places have finer ground and a finer photo, for computers with a good graphics chip: 30 MB more to fetch, 1.2 GB more on
@@ -98,18 +129,20 @@ const ringOn = c =>
     Q.get('ring') !== '0' &&
     (Q.get('ring') === '1' || (strong() && !navigator.connection?.saveData)),
   beyond = c => (ringOn(c) ? outside(c, ringPlaces.get(c.name)) : null);
-const files = (c, pilot = 'pilot.bin', fine = fineOn(c)) => {
+const photo = (c, k) => once(c.name + k + 'jpg', () => bytes(`${c.name}/${k}.webp`, 'low'));
+// what the headset needs of a place. land: it is there already
+const files = (c, fine, land) => {
   const n = fine ? 'fine' : 'near';
   return Promise.all([
     once('pj', () => json('pilot.json')),
-    once(pilot, () => unzip(pilot)),
-    ...[n, 'far', 'cover', 'things'].map(k => once(c.name + k, () => unzip(`${c.name}/${k}.bin`))),
-    ...(c.real ? [n, 'far'].map(k => once(c.name + k + 'jpg', () => bytes(`${c.name}/${k}.webp`))) : []),
+    once('pilot_lite.bin', () => unzip('pilot_lite.bin')),
+    ...[n, 'far', 'cover', 'things'].map(k => land || once(c.name + k, () => unzip(`${c.name}/${k}.bin`))),
+    ...(c.real ? [n, 'far'].map(k => photo(c, k)) : []),
   ]).catch(e => {
     if (!fine) throw e;
     console.warn(e);
     coarse = true;
-    return files(c, pilot, false);
+    return files(c, false);
   });
 };
 // ---------- hands
@@ -117,7 +150,8 @@ const K = new Set(),
   inp = { x: 0, y: 0, a: false },
   press = {};
 let padWas = [],
-  touch = null;
+  touch = null,
+  mouse = null; // what turns the view: a mouse that is dragged, or a second finger
 const CODE = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -131,24 +165,51 @@ if (matchMedia('(pointer:coarse)').matches) document.body.classList.add('touch')
 addEventListener('keyup', e => K.delete(CODE[e.code]));
 addEventListener('blur', () => {
   K.clear();
-  if (run && !TEST && run.phase === 'fly') pause(true);
+  if (run && !TEST && (run.phase === 'fly' || run.phase === 'edge')) pause(true);
 });
 cv.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'touch') document.body.classList.add('touch');
-  touch = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now() };
+  const finger = e.pointerType === 'touch',
+    q = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now() };
+  if (finger) document.body.classList.add('touch');
+  if (finger && !touch) touch = q;
+  else mouse ||= q;
   cv.setPointerCapture(e.pointerId);
   snd.start();
 });
 cv.addEventListener('pointermove', e => {
-  if (touch) {
-    touch.dx = e.clientX - touch.x;
-    touch.dy = e.clientY - touch.y;
+  for (const q of [touch, mouse])
+    if (q?.id === e.pointerId) {
+      q.dx = e.clientX - q.x;
+      q.dy = e.clientY - q.y;
+    }
+});
+const lift = e => {
+  for (const q of [touch, mouse])
+    if (q?.id === e.pointerId && e.type === 'pointerup' && performance.now() - q.t < 260 && Math.hypot(q.dx, q.dy) < 14)
+      press.Space = 1;
+  if (touch?.id === e.pointerId) touch = null;
+  if (mouse?.id === e.pointerId) mouse = null;
+};
+cv.addEventListener('pointerup', lift);
+cv.addEventListener('pointercancel', lift);
+// the right stick, the mouse or a second finger: they turn the view (around.js)
+const looks = (pad, dt) => {
+  const A = run?.around;
+  if (!A) return;
+  const dz = v => (Math.abs(v || 0) < 0.14 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.14) / 0.86) ** 1.6),
+    x = dz(pad?.axes[2]),
+    y = dz(pad?.axes[3]),
+    inside = run.camK === 1;
+  A.held = !!mouse;
+  if (x || y) A.move(x * 2.9 * dt, -y * 2 * dt, inside);
+  if (mouse && (mouse.dx !== mouse.wx || mouse.dy !== mouse.wy)) {
+    const k = 3.4 / Math.min(innerWidth, innerHeight);
+    A.move((mouse.dx - (mouse.wx || 0)) * k, -(mouse.dy - (mouse.wy || 0)) * k, inside);
+    mouse.wx = mouse.dx;
+    mouse.wy = mouse.dy;
   }
-});
-cv.addEventListener('pointerup', () => {
-  if (touch && performance.now() - touch.t < 260 && Math.hypot(touch.dx, touch.dy) < 14) press.Space = 1;
-  touch = null;
-});
+  if (pad?.buttons[11]?.pressed) A.home();
+};
 const hands = () => {
   const p = [...(navigator.getGamepads?.() || [])].find(g => g?.connected);
   let x = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0),
@@ -184,6 +245,29 @@ const hands = () => {
   inp.x = x;
   inp.y = y;
   inp.a = !!press.Space;
+};
+// ---------- the flight school (schoolview.js). it has the place to itself: its address begins it, on the page or by the button
+const LEARN = '?line=churfirsten_rim&go&school';
+let school = null;
+const teach = async () => {
+  const { Lessons } = await import('./schoolview.js'),
+    out = () => location.assign(location.pathname);
+  school = new Lessons(run, {
+    inp,
+    again: () => again(),
+    moved: () => {
+      gpu.prev = null;
+      run.around.home();
+    },
+    leave: out,
+    fly: () => {
+      school.close();
+      school = null;
+      inp.a = false; // the key that was pressed here is no jump
+      history.replaceState(null, '', location.pathname);
+      again();
+    },
+  });
 };
 // ---------- the glass
 let gpu,
@@ -273,7 +357,7 @@ const line = r => {
   if (!to) return;
   const c = r.cam,
     q = [land.spot[0] - c.c[0], land.spot[1] + 3 - c.c[1], land.spot[2] - c.c[2]],
-    h = Math.tan((c.fov * Math.PI) / 360),
+    h = Math.tan((c.fov * Math.PI) / 360), // c.fov is how wide it sees, not how high
     a = innerWidth / innerHeight;
   let z = dot(q, c.F),
     x = dot(q, c.R),
@@ -284,9 +368,9 @@ const line = r => {
     y = y * k * 99 - 20;
     z = 1;
   }
-  const X = clamp(x / z / h / a, -0.92, 0.92),
+  const X = clamp(x / z / h, -0.92, 0.92),
     top = Math.abs(X) > 0.62 ? 0.54 : 0.84,
-    Y = clamp(y / z / h, -0.62, top),
+    Y = clamp((y / z / h) * a, -0.62, top),
     d = away(r);
   /* the clock and the map are in the upper corners */ put('spotm', `${d < 10 ? Math.round(d) : Math.round(d / 5) * 5} m`);
   css(
@@ -295,10 +379,36 @@ const line = r => {
     `translate(${((X * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((0.5 - Y * 0.5) * innerHeight).toFixed(1)}px) translate(-50%,-${z > 1 && Math.abs(X) < 0.92 && Y > -0.62 && Y < top ? 100 : 50}%)`,
   );
 };
+// on the edge: a ring that runs out while he may still jump, and then what every second costs
+const start = r => {
+  const on = r.phase === 'edge',
+    g = since(r),
+    gone = g >= 0,
+    late = g > TIME;
+  off('go', !(on && r.begun && r.push === null));
+  if (!on) return;
+  put('go_n', gone ? (late ? `+${Math.floor(g - TIME)}` : String(Math.ceil(TIME - g))) : '');
+  css('go', '--k', gone ? (late ? '1' : ((TIME - g) / TIME).toFixed(3)) : '0');
+  put(
+    'go_t',
+    gone ? (late ? (g < TIME + 10 ? '−100 a second' : 'Jump') : `Follow ${land.c.rival}`) : `${land.c.rival} goes first`,
+  );
+  const c = `hud${gone ? ' now' : ''}${late ? ' late' : ''}`;
+  if (shown.go_ !== c) {
+    shown.go_ = c;
+    $('go').className = c;
+  }
+};
 const glass = dt => {
   const r = run,
     f = r.me,
-    v = f.speed * 3.6;
+    v = f.speed * 3.6,
+    edge = r.phase === 'edge';
+  if (shown.edge !== edge) {
+    shown.edge = edge;
+    document.body.classList.toggle('edge', edge);
+  }
+  start(r);
   put('kmh', Math.round(v));
   put(
     'alt',
@@ -353,13 +463,14 @@ const glass = dt => {
     css('pop', 'opacity', a.toFixed(3));
     css('pop', 'transform', `scale(${(1 + 0.1 * Math.exp(-e * 9)).toFixed(4)})`);
   } else css('pop', 'opacity', '0');
-  off('tip', !(r.t < 9 && hint < 2 && r.phase === 'fly'));
+  off('tip', !(hint < 2 && (edge || (r.t < 9 && r.phase === 'fly'))));
   {
     const now = r.done !== null && r.phase === 'fly' ? todo(r, r.near.under) : '';
     off('pull', now !== 'pull');
     off('fly', now !== 'on');
   }
-  const over = ended(r);
+  school?.show();
+  const over = !school && ended(r);
   if (over !== shown.over) {
     shown.over = over;
     document.body.classList.toggle('over', over);
@@ -398,9 +509,12 @@ const finish = () => {
     }),
   );
 };
+// back to the edge. the first time the start is given from outside, when there is something to be seen
 const again = () => {
   early(run, land);
+  const went = run.went;
   run.reset();
+  if (went) run.begin(true);
   run.pops = [];
   popT = 0;
   shown = {};
@@ -415,6 +529,7 @@ const pause = x => {
     snd.volume(x ? 0 : 0.9);
   },
   leave = () => {
+    if (school) return school.o.leave();
     early(run, land);
     keep('line', land.c.name);
     history.replaceState(null, '', location.pathname + '#plan');
@@ -432,7 +547,12 @@ const size = () => {
 };
 const tick = (dt, draw = true) => {
   hands();
+  looks(
+    [...(navigator.getGamepads?.() || [])].find(g => g?.connected),
+    dt,
+  );
   const o = !!shown.over;
+  if (!held || press.KeyN) school?.keys(press);
   if (press.KeyP || press.Escape) {
     pause(!held);
   } else if (held && Object.keys(press).length && !press.KeyN) pause(false);
@@ -476,15 +596,15 @@ const tick = (dt, draw = true) => {
   }
   if (draw) {
     size();
-    gpu.draw(run.cam, dt, run.t, run.view());
+    gpu.draw(run.cam, dt, run.age, run.view());
     glass(dt);
   }
   const r = run.near,
     c = run.cam;
   snd.set({
-    v: run.me.speed,
+    v: run.blow,
     wing: run.para?.rustle || 0,
-    d: run.phase === 'fly' ? r.d : 30,
+    d: run.phase === 'fly' && run.t > 1 ? r.d : 30,
     g: run.me.g,
     side: -dot(r.n, c.R) * 0.8,
     flut: run.body.flut,
@@ -537,9 +657,13 @@ const loop = now => {
 };
 // ---------- the headset. its part of the game is only fetched where there is one
 let vr = null,
-  plan = null;
+  plan = null,
+  level = null, // the place that is being made ready while the player still looks at it
+  mayVR = null, // the module of the headset, once one is connected
+  eyes = null; // what draws for it
+const HEADSET = /Quest|Pico|OculusBrowser/i.test(navigator.userAgent);
 const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${id}.json`)),
-  flyVR = async (V, infos, c, line) => {
+  flyVR = async (V, infos, c, line, learn) => {
     const cover = x => {
       $('invr').hidden = !x;
       for (const k of ['start', 'plan']) $(k).classList.toggle('gone', x);
@@ -548,8 +672,10 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
     snd.start();
     cover(true);
     vr = window.VRGAME = new V({
+      e: eyes,
       infos,
       line,
+      learn,
       way: async (c, l) => wayOf(c, l, infos[COURSES.indexOf(c)], l.id ? await wayFile(c, l.id) : null),
       sound: snd,
       img,
@@ -558,19 +684,38 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
         location.href = location.pathname;
       },
       files: async (c, p) => {
-        for (const k of kept.keys()) if (COURSES.some(q => q !== c && k.startsWith(q.name))) kept.delete(k);
-        got = 0;
-        want = 1;
+        // the land of the place may be there already, only what was meant for the screen is of no use here
+        const l = level,
+          fine = !vr.lite && fineOn(c),
+          ours = l?.c === c && !!l.o.fine === fine && !!l.o.more === (!vr.lite && ringOn(c)) ? l : null;
+        level = null;
+        l?.drop(!!ours);
+        only(c);
+        const n = fine ? 'fine' : 'near',
+          names = [n + '.bin', 'far.bin', 'cover.bin', 'things.bin', ...(c.real ? [n + '.webp', 'far.webp'] : [])];
         let m = 0;
-        tell = () => p((m = Math.max(m, got / want)));
+        tell = () => p((m = Math.max(m, came([...names.map(k => `${c.name}/${k}`), 'pilot_lite.bin']))));
+        tell();
         if (!vr.lite) await chip;
-        const [pj, lite, near, far, cover, things, pn, pf] = await files(c, 'pilot_lite.bin', !vr.lite && fineOn(c));
+        const land = await ours?.land.catch(() => null),
+          [pj, lite, near, far, cover, things, pn, pf] = await files(c, fine, land);
         tell = () => {};
-        return { pj, lite, near, far, cover, things, photo: { near: pn, far: pf }, more: vr.lite ? null : beyond(c) };
+        return {
+          pj,
+          lite,
+          near,
+          far,
+          cover,
+          things,
+          photo: { near: pn, far: pf },
+          land,
+          more: (land && ours.ring) || (vr.lite ? null : beyond(c)),
+        };
       },
     });
     try {
       await vr.open(c);
+      keep('head', true);
     } catch (e) {
       console.error(e);
       vr = null;
@@ -582,10 +727,28 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
       );
     }
   },
+  // the headset has programs of its own, and the first time building them takes longest of all. they come after the picture for
+  // the screen, but whoever flew in the headset last will do so again
+  headset = async l => {
+    const m = mayVR;
+    if (!m || vr || l.warm) return;
+    l.warm = true;
+    if (!best('head')) await l.ready?.catch(() => {});
+    await new Promise(f => (window.requestIdleCallback || setTimeout)(f));
+    if (level !== l || vr) return;
+    try {
+      eyes ??= new m.Eyes({ lite: m.LITE });
+      eyes.warm(l.size, l.o.more);
+    } catch (e) {
+      console.warn(e);
+    }
+  },
   note = t => {
     for (const k of ['s_note', 'p_note']) $(k).textContent = t;
   };
 (async () => {
+  // whoever is quicker than the page has said it all the same
+  $('s_jump').onclick = () => (press.Enter = 1);
   const infos = await Promise.all(COURSES.map(c => json(c.name + '/path.json'))),
     st = new Start(infos);
   wardrobe(
@@ -593,6 +756,8 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
     () => Promise.all([once('pj', () => json('pilot.json')), once('pilot.bin', () => unzip('pilot.bin'))]),
     () => st.set(st.at),
   );
+  $('s_school').onclick = () => location.assign(location.pathname + LEARN);
+  $('s_learn').classList.toggle('new', !flew() && !best('school'));
   infos.forEach((p, i) => {
     if (p.fine) finePlaces.add(COURSES[i].name);
     if (p.ring) ringPlaces.set(COURSES[i].name, p.ring);
@@ -601,7 +766,7 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
     none = '';
   plan = new Plan({
     near: c => once(c.name + 'near', () => unzip(`${c.name}/near.bin`)),
-    photo: c => once(c.name + 'nearjpg', () => bytes(`${c.name}/near.webp`)),
+    photo: c => photo(c, 'near'),
     way: wayFile,
   });
   // the button is always there on a computer. the headset may be connected later than the page was opened, so ask again whenever
@@ -609,14 +774,17 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
   import('./vr.js')
     .then(m => {
       const B = [$('s_vr'), $('p_vr')],
-        own = /Quest|Pico|OculusBrowser/i.test(navigator.userAgent),
+        own = HEADSET,
         pc = matchMedia('(hover:hover) and (pointer:fine)').matches;
       let ok = false,
         said = false;
       const ask = async () => {
-        if (vr || st.busy || plan.busy) return ok;
+        if (vr || plan.busy) return ok;
         ok = await m.canVR();
+        mayVR = ok ? m : null;
+        if (ok && plan.open) headset(level);
         for (const b of B) b.hidden = !(ok || own || pc);
+        for (const k of ['s_how', 'p_how']) $(k).hidden = B[0].hidden;
         for (const k of ['s_go', 'p_go']) $(k).classList.toggle('head', own && ok);
         if (ok && said) {
           said = false;
@@ -626,7 +794,7 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
       };
       for (const b of B)
         b.onclick = async () => {
-          const idle = () => !vr && !st.busy && !plan.busy;
+          const idle = () => !vr && !plan.busy;
           if (!idle()) return;
           if (ok || (await ask())) {
             if (idle()) flyVR(m.VR, infos, plan.open ? plan.c : COURSES[st.at], plan.open ? plan.chosen : null);
@@ -640,6 +808,14 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
                   : 'No headset found yet. Connect it, start SteamVR and press the button again.',
             );
           }
+        };
+      // what the arms do there, to be looked at before. and straight on to the lessons
+      for (const k of ['s_how', 'p_how'])
+        $(k).onclick = async () => {
+          const c = COURSES.find(c => LEARN.includes(c.name)),
+            l = linesOf(c).find(l => LEARN.includes(`${c.name}_${l.id}&`)),
+            go = () => !vr && !st.busy && !plan.busy && flyVR(m.VR, infos, c, l, true);
+          (await import('./how.js')).open($(k), ok && go);
         };
       ask();
       navigator.xr?.addEventListener?.('devicechange', ask);
@@ -660,13 +836,59 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
     if (c) line = linesOf(c).find(l => l.id === id) || linesOf(c)[0];
   }
   if (c && none) throw new Error(none);
-  // first the mountain, then the line down it. the files begin to arrive as soon as a mountain is lit
+  // first the mountain, then the line down it. as soon as a mountain has been lit for a moment it is made ready
+  // flat: it is to be seen on the screen. the browser of a headset gets nothing but the land beforehand
   const flush = () => {
       for (const k in press) delete press[k];
     },
-    quiet = () => {
-      if (!none) files(COURSES[st.at]).catch(() => {});
+    ways = c =>
+      Promise.all(
+        linesOf(c).map(async l => ({
+          l,
+          info: wayOf(c, l, infos[COURSES.indexOf(c)], l.id ? await wayFile(c, l.id) : null),
+        })),
+      ),
+    ahead = (c, flat = !HEADSET) => {
+      if (level?.c === c && (level.gpu || !flat || none)) return level;
+      level?.drop();
+      only(c);
+      const fine = fineOn(c),
+        more = ringOn(c) ? ringPlaces.get(c.name) : null,
+        n = fine ? 'fine' : 'near',
+        names = [n + '.bin', 'far.bin', 'cover.bin', 'things.bin', ...(c.real ? [n + '.webp', 'far.webp'] : [])];
+      return (level = new Level(c, flat && !none ? gpu : null, {
+        files: names.slice(0, 4).map(k => new URL(`assets/${c.name}/${k}`, document.baseURI).href),
+        got: (i, ...q) => {
+          weight.set(`${c.name}/${names[i]}`, q);
+          tell();
+        },
+        came: () => came([...names.map(k => `${c.name}/${k}`), 'pilot.bin']),
+        pilot: async () => {
+          const [{ nv, J }, data] = await Promise.all([
+            once('pj', () => json('pilot.json')),
+            once('pilot.bin', () => unzip('pilot.bin')),
+          ]);
+          return { nv, J, data };
+        },
+        photo: () => ({ near: photo(c, n), far: photo(c, 'far') }),
+        fine,
+        more,
+        beyond: () => beyond(c),
+        ways: () => ways(c),
+        held: () => !!mayVR && !TEST,
+        img,
+        mesh: TEST
+          ? MESH.length - 1
+          : clamp(best('mesh') ?? (matchMedia('(pointer:fine)').matches ? (gpu?.ts ? 3 : 1) : 0), 0, MESH.length - 1),
+      }));
     };
+  let soon = 0;
+  const quiet = (ms = 450) => {
+    clearTimeout(soon);
+    soon = setTimeout(() => {
+      if (!vr) ahead(COURSES[st.at]);
+    }, ms);
+  };
   let pads = 0;
   const stick = () => {
     const w = document.body.classList.contains('pad') && !K.size ? (Math.abs(inp.y) > Math.abs(inp.x) ? -inp.y : inp.x) : 0,
@@ -697,10 +919,7 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
                 ? 1
                 : stick();
           flush();
-          if (d) {
-            st.move(d);
-            quiet();
-          }
+          if (d) st.move(d);
         }
         requestAnimationFrame(look);
       };
@@ -715,6 +934,10 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
     };
     $('p_jump').onclick = jump;
     $('p_back').onclick = () => plan.back();
+    clearTimeout(soon);
+    const l = ahead(c);
+    l.go();
+    headset(l);
     const wish = plan.show(c, infos[st.at]);
     let done = false,
       was = 0;
@@ -743,7 +966,9 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
     return wish;
   };
   if (!c) {
-    quiet();
+    quiet(0);
+    st.lit = () => quiet();
+    st.others();
     let at = location.hash === '#plan';
     if (at) history.replaceState(null, '', location.pathname + location.search);
     while (!line) {
@@ -757,57 +982,61 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
     c = COURSES[st.at];
   }
   const info = wayOf(c, line, infos[COURSES.indexOf(c)], line.id ? await wayFile(c, line.id) : null),
-    show = plan.open ? plan : st;
-  for (const k in press) delete press[k];
+    show = TEST ? null : new Curtain();
+  flush();
   keep('line', c.name);
+  keep('head', false);
   if (plan.open) plan.wait();
-  else {
-    st.at = COURSES.indexOf(c);
-    st.set(st.at);
-    st.load();
-  }
-  let part = 0,
-    most = 0;
-  tell = () => show.fill((most = Math.max(most, clamp(got / Math.max(want, 9e6), 0, 1) * 0.72 + part)));
-  tell();
-  let more = null;
-  const make = async () => {
-    const [pj, pb, near, far, cover, things, pn, pf] = await files(c);
-    more?.stop();
-    more = beyond(c);
-    land = await makeLand(c, near, far, cover, things, info, undefined, more?.ring);
-    land.photo = { near: pn, far: pf };
-    land.ring = more && ringPlaces.get(c.name);
-    const blows = windOf(land);
-    part = 0.08;
-    tell();
-    gpu.mesh = TEST
-      ? MESH.length - 1
-      : clamp(best('mesh') ?? (matchMedia('(pointer:fine)').matches ? (gpu.ts ? 3 : 1) : 0), 0, MESH.length - 1);
-    await gpu.load(land, { data: pb, nv: pj.nv, ni: pj.ni }, img, () => {
-      part = Math.min(0.28, part + 0.066);
-      tell();
-    });
-    land.photo = null;
-    await blows;
-    return pj;
+  show?.open(c, line, info, plan.open && plan.L?.[plan.at]).then(() => {
+    $('start').hidden = true;
+    if (plan.open) plan.close();
+  });
+  // whoever has changed his mind goes back to the lines
+  let waits = true;
+  const look = () => {
+    if (!waits) return;
+    hands();
+    if (press.Escape || press.KeyN) {
+      history.replaceState(null, '', location.pathname + '#plan');
+      location.reload();
+      return;
+    }
+    flush();
+    requestAnimationFrame(look);
   };
-  let pj;
-  try {
-    pj = await make();
-    if (gpu.sharp && gpu.bad) throw new Error(gpu.bad);
-  } catch (e) {
-    if (coarse || !fineOn(c)) throw e;
-    console.warn('Without the fine ground:', e);
-    coarse = true;
-    gpu.D.destroy();
-    gpu = await Gpu.open(cv, say);
-    pj = await make();
-    say('');
-    window.BAD = '';
-  }
-  run = new Run(land, pj.J);
+  if (show) look();
+  const made = async () => {
+    const l = ahead(c, true);
+    l.hurry = true;
+    l.say = k => show?.fill(k);
+    l.tell();
+    tell = () => l.tell();
+    l.go();
+    try {
+      await l.ready;
+      return l;
+    } catch (e) {
+      if (coarse || !fineOn(c)) throw e;
+      console.warn('Without the fine ground:', e);
+      coarse = true;
+      level = null;
+      l.drop();
+      gpu.D.destroy();
+      gpu = await Gpu.open(cv, say);
+      const o = await made();
+      say('');
+      window.BAD = '';
+      return o;
+    }
+  };
+  const l = await made();
+  tell = () => {};
+  if (TEST) await l.outer.catch(() => {});
+  land = await l.start(line);
+  gpu = l.gpu;
+  run = new Run(land, l.J);
   run.sound = (k, v) => snd.hit(k, v);
+  if (Q.has('school')) await teach();
   chart();
   again();
   window.GAME = {
@@ -822,28 +1051,44 @@ const wayFile = (c, id) => once(`${c.name}_${id}`, () => json(`${c.name}/path_${
     size,
     glass,
     K,
+    get school() {
+      return school;
+    },
     draw(cam, o = {}) {
       size();
       const v = run.view();
-      gpu.draw(cam || run.cam, 1 / 60, run.t, { ...v, ...o });
+      gpu.draw(cam || run.cam, 1 / 60, run.age, { ...v, ...o });
     },
   };
-  const widen = () =>
-    more &&
-    (more.land(land), more.done).then(o => gpu.widen(o, TEST)).catch(e => console.warn('Without the finer country outside:', e));
-  if (TEST) await widen();
+  kept.clear();
+  waits = false;
   size();
   gpu.draw(run.cam, 1 / 60, 0, run.view());
   await gpu.D.queue.onSubmittedWorkDone();
-  show.fill(1);
-  if (plan.open) $('start').hidden = true;
-  show.close();
-  window.READY = true;
-  if (!TEST) {
+  if (TEST) $('start').hidden = true;
+  else {
+    flush();
     last = performance.now();
     requestAnimationFrame(loop);
-    widen();
+    // the first pictures take longest. the curtain opens once they come evenly, and does not wait for that forever
+    await new Promise(ok => {
+      const T0 = last;
+      let was = T0,
+        n = 0;
+      const look = now => {
+        n = now - was < 45 ? n + 1 : 0;
+        was = now;
+        if (n > 3 || now - T0 > 700) ok();
+        else requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await show.close();
   }
+  // nobody saw what was pressed until now
+  flush();
+  run.begin();
+  window.READY = true;
 })().catch(e => {
   console.error(e);
   say(String(e.stack || e.message || e), true);

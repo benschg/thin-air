@@ -61,6 +61,23 @@ class Lut {
     return o;
   }
 }
+// how bright the sky is over there, read from its picture
+const below = r => -Math.acos(Math.min(1, RG / r)),
+  high = h => RG + Math.max(0.05, h),
+  reads = (sun, h, tS) => {
+    const sl = Math.hypot(sun[0], sun[2]),
+      hz = below(high(h));
+    return (x, y, z, o) => {
+      const el = Math.asin(clamp(y, -1, 1)),
+        l = Math.hypot(x, z) || 1,
+        az = Math.acos(clamp((x * sun[0] + z * sun[2]) / l / sl, -1, 1)),
+        v =
+          el < hz
+            ? 0.5 - 0.5 * Math.sqrt(clamp((hz - el) / (PI * 0.5 + hz), 0, 1))
+            : 0.5 + 0.5 * Math.sqrt(clamp((el - hz) / (PI * 0.5 - hz), 0, 1));
+      return tS.at(Math.sqrt(az / PI), v, o);
+    };
+  };
 // sunY: sine of the sun's height. h: how high we are, km. tb: how hazy. tint: colour of the ground. returns the sky picture and
 // the light from six sides
 export const makeAir = (sun, h, tb, tint) => {
@@ -147,8 +164,8 @@ export const makeAir = (sun, h, tb, tint) => {
     for (let e = 0; e < 3; e++) o[e] = L[e] / D / (1 - fm[e] / D);
   });
   const M = (r, mu, o) => tM.at(clamp(mu * 0.5 + 0.5, 0.02, 0.98), clamp((r - RG) / (RT - RG), 0.02, 0.98), o),
-    r = RG + Math.max(0.05, h),
-    hz = -Math.acos(Math.min(1, RG / r)),
+    r = high(h),
+    hz = below(r),
     sx = Math.sqrt(1 - sy * sy);
   const tS = new Lut(128, 96, (u, v, o) => {
     const az = u * u * PI;
@@ -206,17 +223,7 @@ export const makeAir = (sun, h, tb, tint) => {
     }
     for (let e = 0; e < 3; e++) o[e] = L[e] * E0[e];
   });
-  const sl = Math.hypot(sun[0], sun[2]),
-    sky = (x, y, z, o) => {
-      const el = Math.asin(clamp(y, -1, 1)),
-        l = Math.hypot(x, z) || 1,
-        az = Math.acos(clamp((x * sun[0] + z * sun[2]) / l / sl, -1, 1)),
-        v =
-          el < hz
-            ? 0.5 - 0.5 * Math.sqrt(clamp((hz - el) / (PI * 0.5 + hz), 0, 1))
-            : 0.5 + 0.5 * Math.sqrt(clamp((el - hz) / (PI * 0.5 - hz), 0, 1));
-      return tS.at(Math.sqrt(az / PI), v, o);
-    };
+  const sky = reads(sun, h, tS);
   const sunC = k => T(RG + Math.max(k, 0.02), sy, [0, 0, 0]).map((x, i) => x * E0[i]),
     Es = sunC(h),
     up = sky(0, 1, 0, [0, 0, 0]).slice(),
@@ -256,3 +263,24 @@ export const makeAir = (sun, h, tb, tint) => {
     ms: M(RG + Math.max(0.1, h * 0.7), sy, [0, 0, 0]).map((x, i) => x * E0[i]),
   };
 };
+// the same beside the picture: it takes half a second. where there are no workers it is done here
+export const airOf = (...a) =>
+  new Promise(ok => {
+    let w;
+    const own = () => {
+      w?.terminate();
+      ok(makeAir(...a));
+    };
+    try {
+      w = new Worker(new URL('./airwork.js', import.meta.url), { type: 'module' });
+    } catch {
+      return own();
+    }
+    w.onerror = own;
+    w.onmessage = e => {
+      w.terminate();
+      const o = e.data;
+      ok({ ...o, at: reads(a[0], a[1], Object.setPrototypeOf(o.sky, Lut.prototype)) });
+    };
+    w.postMessage(a);
+  });

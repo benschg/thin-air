@@ -26,6 +26,42 @@ const rough = (L, x, h, z, ny) => {
       (vn3(x / 1.9, h / 1.9, z / 1.9) * 0.72 + vn3(x / 0.61 + 3.7, h / 0.61 + 3.7, z / 0.61 + 3.7) * 0.28 - 0.5);
   return d;
 };
+// the same to the centimetre also where it is not even, for somebody standing on it: with the slopes the shader reads off the map
+// (slope() in wgsl.js), and the bumps standing out along them and not straight up. where the rock hangs over it is lower than drawn
+const lean = (L, i, j) => {
+  const o = j * L.N + i,
+    H = (a, b) => L.H[o + b * L.N + a],
+    x = (H(-1, 0) - H(1, 0)) * 2 + H(-1, 1) + H(-1, -1) - H(1, 1) - H(1, -1),
+    z = (H(0, -1) - H(0, 1)) * 2 + H(1, -1) + H(-1, -1) - H(1, 1) - H(-1, 1),
+    l = Math.hypot(x, 8 * L.cell, z);
+  return [x / l, z / l];
+};
+export const exact = (L, x, z) => {
+  let a = x,
+    b = z,
+    y = 0,
+    off = 0;
+  for (let k = 0; k < 8; k++) {
+    const u = a / L.cell,
+      v = b / L.cell,
+      i = Math.floor(u),
+      j = Math.floor(v);
+    if (i < 1 || j < 1 || i > L.N - 3 || j > L.N - 3) return surf(L, x, z);
+    const [p, q] = [0, 1].map(e => [0, 1].map(d => lean(L, i + d, j + e)));
+    const [nx, nz] = [0, 1].map(e => mix(mix(p[0][e], p[1][e], u - i), mix(q[0][e], q[1][e], u - i), v - j)),
+      ny = Math.sqrt(Math.max(0.02, 1 - nx * nx - nz * nz)),
+      h = L.h(a, b),
+      d = rough(L, a, h, b, ny);
+    y = h + ny * d;
+    const ex = x - a - nx * d,
+      ez = z - b - nz * d;
+    off = Math.hypot(ex, ez);
+    if (off < 0.004) return y;
+    a += ex * 0.8;
+    b += ez * 0.8;
+  }
+  return y - off;
+};
 const N = NU * NV,
   STEP = 1 / 120,
   id = (i, j) => i * NV + j;

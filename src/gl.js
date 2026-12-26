@@ -3,15 +3,17 @@
 import * as S from './glsl.js';
 import { program } from './program.js';
 import { CHUTE_GL, CHUTE_SHADE, chuteMesh } from './chute.js';
+import { ARCH_GL, CAST_GL, CORNER, corners } from './archgl.js';
+import { arches, netOf, seen } from './arch.js';
 import { NU, NV } from './canopy.js';
 import { ROWS_GL } from './laid.js';
-import { SeaGL } from './water.js';
+import { SeaGL, seaPrograms } from './water.js';
 import { SIZE, FAR } from './courses.js';
 import * as T from './things.js';
 import { LOOK, LAYERS } from './look.js';
 import { TREES, house, tuft } from './trees.js';
-import { makeAir } from './air.js';
-import { works } from './works.js';
+import { airOf } from './air.js';
+import { stand } from './works.js';
 import { soft, Gpu } from './gpu.js';
 import { STRIDE, levels, level, extras, full } from './pilot.js';
 import { SUITS, JUNO } from './suits.js';
@@ -20,6 +22,7 @@ import { Streaks, ROW } from './streaks.js';
 import { ribbon, HEAD, BACK, MOST } from './way.js';
 import { relief } from './relief.js';
 import { banks } from './banks.js';
+import { cloudAt, SKY } from './shade.js';
 import { inView, clamp, mix, mul, add, sub, cross, nrm, len } from './math.js';
 // how dense the net of the land is, for a headset on a computer: points along the side of a square, and how far, m, the finest
 // squares reach. see MESH in gpu.js
@@ -53,6 +56,7 @@ export class Eyes {
     this.level = 1;
     this.own = [];
     this.stats = {};
+    this.early = new Map(); // programs built beforehand
     this.ub = g.createBuffer();
     g.bindBuffer(g.UNIFORM_BUFFER, this.ub);
     g.bufferData(g.UNIFORM_BUFFER, 1024, g.DYNAMIC_DRAW);
@@ -93,7 +97,12 @@ export class Eyes {
   prog(q) {
     const g = this.g,
       head = S.HEAD({ kind: this.kind, lite: this.lite, ...this.near }),
-      p = program(g, head + q.vs, head + q.fs);
+      key = head + q.vs + q.fs,
+      was = this.early.get(key);
+    this.early.delete(key);
+    if (was) return was;
+    const p = program(g, head + q.vs, head + q.fs);
+    p.key = key;
     p.done = () => {
       p.check();
       g.useProgram(p);
@@ -158,6 +167,61 @@ export class Eyes {
     for (const f of this.own) f();
     this.own = [];
   }
+  sharp(N) {
+    return N > FAR && this.g.getParameter(this.g.MAX_TEXTURE_SIZE) >= 8192;
+  }
+  // all programs of a place, handed over at once, so that the driver can work on them side by side
+  programs({ c, N, cell, rough }, out) {
+    const g = this.g,
+      f32 = !this.lite && !!g.getExtension('EXT_color_buffer_float') && !!g.getExtension('OES_texture_float_linear');
+    this.kind = LOOK[c.name].kind;
+    this.near = { N, cell, rough, pb: this.sharp(N) ? 1 : 0, ring: out, f32 };
+    const P = {
+      ...this.B0,
+      land: this.prog({ vs: S.LAND.vs, fs: this.lite ? S.LAND.fs : this.kind === 1 ? S.LAND.rift : S.LAND.rich }),
+    };
+    for (const n of [
+      'LUMPS',
+      ...(this.lite ? [] : ['BANK']),
+      'SKYBAKE',
+      ...(this.lite ? [] : ['SKYSHADE']),
+      'SKY',
+      'DECK',
+      'TREE',
+      'BOARD',
+      'SHOT',
+      'SHADE',
+      'SHADEBOX',
+      'GRASS',
+      'ROCK',
+      'HOUSE',
+      'PILOT',
+      'MYSHADE',
+      'PUFF',
+      'AIRFLOW',
+      'WAY',
+      'PACK',
+      'SLOPE',
+      'MINI',
+    ])
+      P[n.toLowerCase()] = this.prog(S[n]);
+    P.chute = this.prog(CHUTE_GL);
+    P.chuteshade = this.prog(CHUTE_SHADE);
+    if (c.arches.length) {
+      P.arch = this.prog(ARCH_GL);
+      P.cast = this.prog(CAST_GL);
+    }
+    if (out) P.ringtree = this.prog(S.RINGTREE);
+    return P;
+  }
+  // the first time the driver needs many seconds for them. so they are built while the player is still choosing: load() finds them
+  warm(world, out) {
+    const P = this.programs(world, this.lite ? null : out),
+      all = Object.entries(P).flatMap(([n, p]) => (this.B0[n] ? [] : [p]));
+    if (world.c.water > -1000) all.push(...seaPrograms(this));
+    for (const p of this.early.values()) this.g.deleteProgram(p);
+    this.early = new Map(all.map(p => [p.key, p]));
+  }
   // ---------- a place is made ready. pilot: {data, nv, ni}, img: loads a picture, step: called as it goes along
   async load(world, pilot, img, step = () => {}) {
     const g = this.g;
@@ -169,20 +233,17 @@ export class Eyes {
     const L = (this.L = world),
       c = world.c,
       look = (this.look = LOOK[c.name]);
-    this.kind = look.kind;
     const N1 = L.N,
-      sharp = N1 > FAR && g.getParameter(g.MAX_TEXTURE_SIZE) >= 8192;
-    const out = (!this.lite && L.out) || null;
-    const f32 = !this.lite && !!g.getExtension('EXT_color_buffer_float') && !!g.getExtension('OES_texture_float_linear');
-    this.near = { N: N1, cell: L.cell, rough: L.rough, pb: sharp ? 1 : 0, ring: out, f32 };
+      sharp = this.sharp(N1),
+      out = (!this.lite && L.out) || null;
     const kinds = (c.trees || ['fir', 'shrub']).map(k => TREES[k]);
     this.kinds = kinds;
     // a pause, so that the headset can show a picture. nothing of ours may be bound meanwhile: whoever clears the screen would
     // clear it too
     this.codes = kinds.map(k => k.code);
-    const rest = async () => {
+    const rest = async ms => {
         g.bindFramebuffer(g.FRAMEBUFFER, null);
-        await new Promise(f => setTimeout(f));
+        await new Promise(f => setTimeout(f, ms));
         this.clean();
       },
       A2 = g.TEXTURE_2D_ARRAY;
@@ -190,37 +251,23 @@ export class Eyes {
     g.disable(g.DEPTH_TEST);
     g.disable(g.CULL_FACE);
     g.pixelStorei(g.UNPACK_ALIGNMENT, 4);
-    // programs are handed over all at once, so that the driver can work on them side by side
-    const P = (this.P = {
-      ...this.B0,
-      land: this.prog({ vs: S.LAND.vs, fs: this.lite ? S.LAND.fs : this.kind === 1 ? S.LAND.rift : S.LAND.rich }),
-    });
-    for (const n of [
-      'LUMPS',
-      ...(this.lite ? [] : ['BANK']),
-      'SKYBAKE',
-      'SKY',
-      'DECK',
-      'TREE',
-      'BOARD',
-      'SHOT',
-      'SHADE',
-      'GRASS',
-      'ROCK',
-      'HOUSE',
-      'PILOT',
-      'MYSHADE',
-      'PUFF',
-      'AIRFLOW',
-      'WAY',
-      'PACK',
-      'SLOPE',
-    ])
-      P[n.toLowerCase()] = this.prog(S[n]);
-    P.chute = this.prog(CHUTE_GL);
-    P.chuteshade = this.prog(CHUTE_SHADE);
+    this.top = world.path.at(0)[1];
+    this.hSky = (this.top * 0.6 + Math.max(c.floor, 0) * 0.4) * 0.001;
+    const light = airOf(world.sun, this.hSky, look.fog[3], look.tint);
+    const P = (this.P = this.programs(L, out));
+    // the photos are unpacked meanwhile
+    const as = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' },
+      open = async (b, n) => {
+        const m = await createImageBitmap(new Blob([b]), as);
+        if (m.width === n) return m;
+        const s = await createImageBitmap(m, { resizeWidth: n, resizeHeight: n, resizeQuality: 'high', ...as });
+        m.close();
+        return s;
+      },
+      near = c.real && open(world.photo.near, sharp ? 8192 : 4096),
+      far = c.real && !out && open(world.photo.far, this.lite ? 2048 : 4096);
+    for (const q of [near, far]) if (q) q.catch(() => {});
     this.sea = c.water > -1000 ? new SeaGL(this) : null;
-    if (out) P.ringtree = this.prog(S.RINGTREE);
     // ---------- ground pictures
     const names = this.lite ? LAYERS[c.name].slice(0, 10) : LAYERS[c.name],
       nl = names.length,
@@ -269,22 +316,20 @@ export class Eyes {
     let tP = one(),
       tPf = one();
     if (c.real) {
-      const im = async (b, n) => {
-          let m = await createImageBitmap(new Blob([b]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-          if (m.width !== n) {
-            const s = await createImageBitmap(m, {
-              resizeWidth: n,
-              resizeHeight: n,
-              resizeQuality: 'high',
-              colorSpaceConversion: 'none',
-              premultiplyAlpha: 'none',
-            });
-            m.close();
-            m = s;
+      const im = async m => {
+          const n = m.width,
+            t = this.tex(0, g.SRGB8_ALPHA8, n, n, { mips: Math.log2(n) + 1, an: 4 });
+          for (let y = 0; y < n; y += 1024) {
+            g.activeTexture(g.TEXTURE15);
+            g.bindTexture(g.TEXTURE_2D, t);
+            g.pixelStorei(g.UNPACK_SKIP_ROWS, y);
+            g.texSubImage2D(g.TEXTURE_2D, 0, 0, y, n, 1024, g.RGBA, g.UNSIGNED_BYTE, m);
+            g.pixelStorei(g.UNPACK_SKIP_ROWS, 0);
+            await rest();
           }
-          const t = this.tex(0, g.SRGB8_ALPHA8, n, n, { mips: Math.log2(n) + 1, an: 4 });
-          g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, n, n, g.RGBA, g.UNSIGNED_BYTE, m);
           m.close();
+          g.activeTexture(g.TEXTURE15);
+          g.bindTexture(g.TEXTURE_2D, t);
           g.generateMipmap(g.TEXTURE_2D);
           return t;
         },
@@ -293,20 +338,25 @@ export class Eyes {
             t = this.tex(0, g.SRGB8_ALPHA8, n, n, { mips: Math.log2(n) + 1, an: 4 });
           let y = 0;
           for (const m of l) {
+            g.activeTexture(g.TEXTURE15);
+            g.bindTexture(g.TEXTURE_2D, t);
             g.texSubImage2D(g.TEXTURE_2D, 0, 0, y, n, m.height, g.RGBA, g.UNSIGNED_BYTE, m);
             y += m.height;
             m.close();
+            await rest();
           }
+          g.activeTexture(g.TEXTURE15);
+          g.bindTexture(g.TEXTURE_2D, t);
           g.generateMipmap(g.TEXTURE_2D);
           return t;
         };
-      tP = await im(world.photo.near, sharp ? 8192 : 4096);
+      tP = await im(await near);
       await rest();
       if (out) {
         tPf = await strips(world.pics.wide);
         await rest();
         this.bind(18, await strips(world.pics.ring));
-      } else tPf = await im(world.photo.far, this.lite ? 2048 : 4096);
+      } else tPf = await im(await far);
     }
     const tZ = this.tex(0, g.RGBA8, 256, 256, { mips: 9, wrap: 1 });
     g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, 256, 256, g.RGBA, g.UNSIGNED_BYTE, soft(256));
@@ -343,16 +393,20 @@ export class Eyes {
     step('photo');
     await rest();
     // ---------- the light
-    this.top = world.path.at(0)[1];
-    const h = (this.top * 0.6 + Math.max(c.floor, 0) * 0.4) * 0.001;
-    this.air = makeAir(world.sun, h, look.fog[3], look.tint);
-    this.hSky = h;
+    this.air = await light;
+    this.clean();
     const sky = this.tex(0, g.RGBA16F, this.air.sky.w, this.air.sky.h);
     g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, this.air.sky.w, this.air.sky.h, g.RGBA, g.FLOAT, this.air.sky.d);
     await rest();
-    for (const [n, p] of Object.entries(P)) if (!this.B0[n]) p.done();
-    this.sea?.done();
+    // whoever asks for a program that the driver is still working on waits for it, and with him the headset
+    const quick = g.getExtension('KHR_parallel_shader_compile'),
+      ours = [...Object.entries(P).flatMap(([n, p]) => (this.B0[n] ? [] : [p])), ...Object.values(this.sea?.p || {})];
+    for (const p of ours) {
+      while (quick && !g.isContextLost() && !g.getProgramParameter(p, quick.COMPLETION_STATUS_KHR)) await rest(12);
+      p.done();
+    }
     step('shaders');
+    this.cloudAt = cloudAt(world, look);
     this.frame({ c: [SIZE / 2, this.top, SIZE / 2] }, 0, {});
     g.bindBuffer(g.UNIFORM_BUFFER, this.ub);
     g.bufferSubData(g.UNIFORM_BUFFER, 0, this.U.subarray(0, 128));
@@ -396,6 +450,14 @@ export class Eyes {
       }
       this.bind(21, t, g.TEXTURE_3D);
       this.banks = this.lite ? [] : banks(world, look);
+      if (P.skyshade) {
+        const t = this.tex(0, g.R8, SKY, SKY);
+        this.into(t);
+        g.viewport(0, 0, SKY, SKY);
+        g.useProgram(P.skyshade);
+        g.drawArrays(g.TRIANGLES, 0, 3);
+        this.bind(22, t);
+      }
     }
     const N = this.lite ? 768 : 2048,
       tSky = this.tex(g.TEXTURE_CUBE_MAP, g.R11F_G11F_B10F, N, N, { mips: Math.floor(Math.log2(N)) + 1 });
@@ -453,13 +515,19 @@ export class Eyes {
     await rest();
     // ---------- heights, packed so that they can be filtered, and the slopes
     const raise = async (H, Sh, n, cell) => {
-      const up = a => {
+      const up = async a => {
           const t = this.tex(0, g.R32F, n, n, { near: 1 });
-          g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, n, n, g.RED, g.FLOAT, a);
+          for (let y = 0; y < n; y += 1024) {
+            const h = Math.min(1024, n - y);
+            g.activeTexture(g.TEXTURE15);
+            g.bindTexture(g.TEXTURE_2D, t);
+            g.texSubImage2D(g.TEXTURE_2D, 0, 0, y, n, h, g.RED, g.FLOAT, a.subarray(y * n, (y + h) * n));
+            await rest();
+          }
           return t;
         },
-        a = up(H),
-        b = up(Sh),
+        a = await up(H),
+        b = await up(Sh),
         L1 = n > FAR ? 10 : 8,
         t = this.tex(0, this.near.f32 ? g.RG32F : g.RGBA16F, n, n, { mips: L1 }),
         s = this.tex(0, g.RGB10_A2, n, n, { mips: L1 + 1 });
@@ -534,11 +602,7 @@ export class Eyes {
       ),
       house: mesh(house(), 28),
       stone: [0, 1, 2].map(s => [mesh(T.stone(s, 1), 24), mesh(T.stone(s, 2), 24)]),
-      arch: world.arches.map(a => ({
-        ...mesh(T.arch(a.seed), 24),
-        inst: this.buf(new Float32Array([...a.p, 1, a.yaw, 6, 0.5, 0])),
-        p: a.p,
-      })),
+      arch: arches(world, mesh, a => a, !this.lite && (() => this.L === world)),
       chute: (this.lite ? [2] : [0, 1]).map(l => {
         const m = chuteMesh(l);
         return { ...mesh(m, 32), skin: m.skin, small: m.small };
@@ -610,12 +674,8 @@ export class Eyes {
       this.iH = this.buf(o);
       this.nH = H.length / 6;
     } else this.nH = 0;
-    this.built = works(world).map(([m, a, turn]) => ({
-      ...mesh(m, 28),
-      a: new Float32Array(a),
-      b: this.buf(new Float32Array(a)),
-      turn,
-    }));
+    this.stock = new Map();
+    this.stands();
     await rest();
     // ---------- branches, and the picture of every tree from four heights
     const w = 512,
@@ -690,8 +750,6 @@ export class Eyes {
     this.bind(9, tB, A2);
     g.disable(g.DEPTH_TEST);
     // ---------- the small model of the mountain
-    P.mini = this.prog(S.MINI);
-    P.mini.done();
     this.mountain(world.lines);
     await rest();
     // ---------- the shade of the trees on the ground
@@ -700,13 +758,13 @@ export class Eyes {
     this.into(tTs);
     g.viewport(0, 0, sn, sn);
     g.clear(g.COLOR_BUFFER_BIT);
+    g.enable(g.BLEND);
+    g.blendEquation(g.MAX);
+    g.blendFunc(g.ONE, g.ONE);
     if (this.nT) {
       g.useProgram(P.shade);
       const sz = k => (k === 1 ? [0.24, 0.13] : k === 2 ? [0.95, 0.34] : k === 3 ? [0.95, 0.22] : [0.98, 0.17]);
       g.uniform2fv(P.shade.u('size[0]'), [...sz(this.codes[0]), ...sz(this.codes[1])]);
-      g.enable(g.BLEND);
-      g.blendEquation(g.MAX);
-      g.blendFunc(g.ONE, g.ONE);
       for (let i = 0; i < this.nT; i += 4000) {
         this.inst(this.iT, i);
         g.drawArraysInstanced(g.TRIANGLES, 0, 6, Math.min(4000, this.nT - i));
@@ -720,9 +778,24 @@ export class Eyes {
           g.blendEquation(g.MAX);
         }
       }
-      g.blendEquation(g.FUNC_ADD);
-      g.disable(g.BLEND);
     }
+    if (this.nH) {
+      g.useProgram(P.shadebox);
+      this.inst(this.iH);
+      g.drawArraysInstanced(g.TRIANGLES, 0, 6, this.nH);
+    }
+    for (const { rock } of world.arches) {
+      const { x, z, w, h, cell, m } = rock.shade;
+      this.tex(0, g.R8, w, h);
+      g.pixelStorei(g.UNPACK_ALIGNMENT, 1);
+      g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, w, h, g.RED, g.UNSIGNED_BYTE, m);
+      g.pixelStorei(g.UNPACK_ALIGNMENT, 4);
+      g.useProgram(P.cast);
+      g.uniform4f(P.cast.u('box'), x, z, w * cell, h * cell);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    }
+    g.blendEquation(g.FUNC_ADD);
+    g.disable(g.BLEND);
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     g.activeTexture(g.TEXTURE15);
     g.bindTexture(g.TEXTURE_2D, tTs);
@@ -800,6 +873,7 @@ export class Eyes {
     p(104, this.mean.subarray(12));
     p(108, k.rock || [0.36, 0.355, 0.34, 0.5]);
     p(112, [k.grass || 0, k.around || 0, ...(k.sky || [4200, 0.4])]);
+    p(116, this.cloudAt);
     const h = o.pilots?.[0]?.chute,
       m = o.me ? (h ? mul(add(h.mid, sub(o.me, cam.c)), 0.5) : sub(o.me, cam.c)) : [0, 0, 0];
     p(92, [...m, o.me ? (h ? Math.max(4.6, Math.hypot(...sub(h.mid, m)) + 3.6) : 1.7) : 0]);
@@ -946,15 +1020,18 @@ export class Eyes {
       l.a[i * 4 + 3] = v[3];
     });
   }
-  // after the line has changed: what stands at its start moves there
+  // what stands at the two ends of the line. after another one has been taken it moves there
   stands() {
     const g = this.g;
-    works(this.L).forEach(([, a], i) => {
-      const q = this.built[i];
-      q.a.set(a);
-      g.bindBuffer(g.ARRAY_BUFFER, q.b);
-      g.bufferSubData(g.ARRAY_BUFFER, 0, q.a);
-    });
+    this.built = stand(
+      this.L,
+      this.stock,
+      (m, a) => ({ v: this.buf(m.v), i: this.buf(m.i, 1), n: m.i.length, st: 28, b: this.buf(a) }),
+      w => {
+        g.bindBuffer(g.ARRAY_BUFFER, w.b);
+        g.bufferSubData(g.ARRAY_BUFFER, 0, w.a);
+      },
+    );
   }
   // how long the graphics chip itself works on a picture, where it can say so
   clock(f) {
@@ -1017,7 +1094,7 @@ export class Eyes {
     eyes.forEach((e, i) => {
       this.U.set(e.vp, 0);
       g.bindBuffer(g.UNIFORM_BUFFER, this.ub);
-      g.bufferSubData(g.UNIFORM_BUFFER, i * 512, this.U, 0, 116);
+      g.bufferSubData(g.UNIFORM_BUFFER, i * 512, this.U, 0, 120);
     });
     g.bindBufferRange(g.UNIFORM_BUFFER, 0, this.ub, 0, 512);
     const me = o.pilots[0],
@@ -1173,12 +1250,23 @@ export class Eyes {
             tris += (m.n / 3) * (b - a);
           }
         }
+      this.off();
+      if (A2C) g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);
       for (const a of M.arch)
-        if (this.sees(...sub(a.p, cam.c), 90)) {
-          this.at(a, T3);
-          this.inst(a.inst);
-          draw(a, 1);
-          tris += a.n / 3;
+        if (this.sees(...sub(a.ball, cam.c), a.ball[3])) {
+          const m = netOf(a, cam.c, [120, 700]);
+          g.useProgram(P.arch);
+          g.uniform4fv(P.arch.u('put[0]'), a.inst);
+          g.bindBuffer(g.ARRAY_BUFFER, m.v);
+          for (const [i, n, kind, from] of corners(g)) {
+            g.enableVertexAttribArray(i);
+            g.vertexAttribPointer(i, n, kind, true, CORNER, from);
+          }
+          g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, m.i);
+          for (const [from, n] of seen(m, (x, y, z, r) => this.sees(x - cam.c[0], y - cam.c[1], z - cam.c[2], r))) {
+            g.drawElements(g.TRIANGLES, n, g.UNSIGNED_INT, from * 4);
+            tris += n / 3;
+          }
         }
       this.off();
       if (A2C) g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);
@@ -1423,13 +1511,22 @@ export class Eyes {
       g.drawArrays(g.TRIANGLES, 0, 3);
     }
     if (o.map && this.mini) this.model(o.map);
+    // the figure of the flight school (schoolvr.js), before everything that is far away
+    if (o.shows) {
+      g.depthRange(0, 0.01);
+      o.shows(e.vp);
+      g.depthRange(0, 1);
+      g.depthMask(false);
+      g.disable(g.DEPTH_TEST);
+      g.bindVertexArray(this.va);
+    }
     for (const s of o.signs || []) {
       if (s.a <= 0.01) continue;
       g.useProgram(this.B0.panel);
       g.activeTexture(g.TEXTURE15);
       g.bindTexture(g.TEXTURE_2D, s.t);
       g.uniformMatrix4fv(this.B0.panel.u('m'), false, s.m);
-      g.uniform4f(this.B0.panel.u('box'), s.w, s.h, 0, 0);
+      g.uniform4f(this.B0.panel.u('box'), s.w, s.h, s.k ?? 1, 0);
       g.uniform4f(this.B0.panel.u('tone_'), 1, 1, 1, s.a);
       g.drawArrays(g.TRIANGLES, 0, 6);
     }

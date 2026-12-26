@@ -16,11 +16,11 @@ export class Start {
       0,
       COURSES.findIndex(c => c.name === w?.split('_')[0]),
     );
-    this.busy = false;
+    this.lit = null; // told when a mountain is lit
     this.views = COURSES.map(c => {
       const i = new Image();
       i.alt = '';
-      i.src = `assets/start_${c.name}.webp`;
+      i.decoding = 'async';
       $('s_view').append(i);
       return i;
     });
@@ -54,7 +54,7 @@ export class Start {
           .filter((_, k, a) => k % 6 === 0 || k === a.length - 1)
           .map(p => p.map(x => x.toFixed(1)).join(' '))
           .join('L');
-      for (const k of ['edge', 'all', 'done']) {
+      for (const k of ['edge', 'all']) {
         const p = document.createElementNS(NS, 'path');
         p.setAttribute('class', k);
         p.setAttribute('d', d);
@@ -77,8 +77,20 @@ export class Start {
     }
     this.set(this.at);
   }
+  // the picture of a mountain is fetched when it is lit, those of the others one after the other once it is there
+  pic(i, priority = 'high') {
+    const v = this.views[i];
+    return (v.there ??= new Promise(ok => {
+      v.onload = v.onerror = ok;
+      v.fetchPriority = priority;
+      v.src = `assets/start_${COURSES[i].name}.webp`;
+    }));
+  }
+  async others() {
+    await this.pic(this.at);
+    for (let k = 1; k < COURSES.length; k++) await this.pic((this.at + k) % COURSES.length, 'low');
+  }
   set(i) {
-    if (this.busy) return;
     this.at = i;
     const c = COURSES[i],
       q = this.infos[i],
@@ -106,30 +118,15 @@ export class Start {
           ]
         : []),
     );
+    this.pic(i);
     this.views.forEach((v, j) => v.classList.toggle('on', i === j));
     this.rows.forEach((r, j) => {
       r.setAttribute('aria-checked', i === j);
       r.tabIndex = i === j ? 0 : -1;
     });
+    this.lit?.();
   }
   move(d) {
     this.set((this.at + d + COURSES.length) % COURSES.length);
-  }
-  load() {
-    this.busy = true;
-    $('start').classList.add('load');
-    $('s_go').hidden = true;
-    $('s_load').hidden = false;
-    this.len = this.rows[this.at].querySelector('.done').getTotalLength();
-    this.fill(0);
-  }
-  fill(k) {
-    const p = this.rows[this.at].querySelector('.done');
-    p.style.strokeDasharray = `${this.len * k} ${this.len * 2}`;
-    $('s_load').setAttribute('aria-valuenow', Math.round(k * 100));
-  }
-  close() {
-    $('start').classList.add('gone');
-    setTimeout(() => ($('start').hidden = true), 850);
   }
 }

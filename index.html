@@ -33,14 +33,29 @@
     <div id="pop" class="hud"><b></b><span></span></div>
     <div id="way" class="hud off"><b id="wayw"></b><span id="ways"></span></div>
     <div id="spot" class="hud off"><i></i><b id="spotm"></b></div>
+    <div id="go" class="hud off">
+      <p>
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="43" />
+          <circle cx="50" cy="50" r="43" /></svg
+        ><b id="go_n"></b>
+      </p>
+      <kbd class="kb">space</kbd><kbd class="gp">A</kbd><kbd class="tp">tap</kbd><span id="go_t"></span>
+    </div>
     <div id="pull" class="hud off"><kbd class="kb">space</kbd><kbd class="gp">A</kbd><kbd class="tp">tap</kbd>Pull</div>
     <div id="fly" class="hud off">Fly on to the cross</div>
     <div id="tip" class="hud off">
+      <p id="tip_e">
+        Juno goes first, and you follow within three seconds: <kbd class="kb">space</kbd><kbd class="gp">A</kbd
+        ><kbd class="tp">tap</kbd> jump
+      </p>
       <p>
-        <span class="kb"><kbd>←</kbd> <kbd>→</kbd> bank &nbsp; <kbd>↑</kbd> dive &nbsp; <kbd>↓</kbd> flare</span
-        ><span class="gp"><kbd>stick</kbd> bank, dive and flare</span
-        ><span class="tp"><kbd>drag</kbd> bank, dive (up) and flare (down)</span> &nbsp; <kbd class="kb">space</kbd
-        ><kbd class="gp">A</kbd><kbd class="tp">tap</kbd> roll, and past the finish: pull
+        <span class="kb"
+          ><kbd>←</kbd> <kbd>→</kbd> bank &nbsp; <kbd>↑</kbd> dive &nbsp; <kbd>↓</kbd> flare &nbsp; <kbd>mouse</kbd> drag to look
+          around</span
+        ><span class="gp"><kbd>left stick</kbd> bank, dive and flare &nbsp; <kbd>right stick</kbd> look around</span
+        ><span class="tp"><kbd>drag</kbd> bank, dive (up) and flare (down) &nbsp; <kbd>second finger</kbd> look around</span>
+        &nbsp; <kbd class="kb">space</kbd><kbd class="gp">A</kbd><kbd class="tp">tap</kbd> roll, and past the finish: pull
       </p>
       <p>
         Points: stay on the line, fly close to the ground, land on the cross &nbsp;
@@ -87,7 +102,11 @@
             ><kbd class="gp">stick</kbd> choose a mountain &nbsp; <kbd class="kb">space</kbd><kbd class="gp">A</kbd> go on</span
           >
         </div>
-        <div id="s_load" role="progressbar" aria-label="Loading" hidden>Climbing</div>
+        <div id="s_learn">
+          <button id="s_school" type="button">Flight school</button
+          ><span id="s_new">First time? Learn to fly in three minutes.</span
+          ><button id="s_how" type="button" hidden>How it works in the headset</button>
+        </div>
         <p id="s_note" role="status"></p>
       </section>
       <p id="s_by" class="by">
@@ -114,7 +133,7 @@
         <div id="p_go">
           <button id="p_jump" type="button">Jump</button><button id="p_vr" type="button" hidden>Fly in VR</button>
         </div>
-        <div id="p_load" role="progressbar" aria-label="Loading" hidden>Climbing</div>
+        <button id="p_how" type="button" hidden>How it works in the headset</button>
         <p id="p_note" role="status"></p>
       </div>
       <div id="p_prof">
@@ -126,6 +145,7 @@
         <a href="https://github.com/benschg/thin-air#credits" target="_blank" rel="noopener">Credits and code</a>
       </p>
     </section>
+    <div id="curtain" role="progressbar" aria-label="Climbing" hidden></div>
     <div id="invr" hidden>
       <b>Flying in the headset</b><span>Take it off, or end the session in its menu, to come back here</span>
     </div>

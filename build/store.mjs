@@ -8,7 +8,8 @@ import { clamp } from '../src/math.js';
 const pack = (H, N, q, low = 0) => {
   const b = new Uint8Array(N * N * 2);
   let p = 0;
-  const Q = (i, j) => Math.round((H[j * N + i] - low + 500) * q);
+  // two bytes hold no more than this. a pit that the rain has dug deeper would come out as a needle, kilometres high
+  const Q = (i, j) => clamp(Math.round((H[j * N + i] - low + 500) * q), 0, 65535);
   for (let j = 0; j < N; j++)
     for (let i = 0; i < N; i++) {
       const v = Q(i, j),

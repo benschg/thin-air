@@ -113,6 +113,10 @@ class Tell {
         speed: A.vel.map(q => r2(Math.hypot(...q))),
         pull: A.pull.map(r2),
         wide: A.wide,
+        wrist: r2(A.wrist),
+        held: A.held.map(Number).join(''),
+        hip: A.hip,
+        feel: v.feel.now.map(r2),
         fold: r2(A.fold),
         view: v.view,
         ...(r &&

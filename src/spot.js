@@ -59,8 +59,10 @@ export const todo = (r, h) => {
 };
 // how long he may go on, and what the pull is worth. the lower the better, but he still has to get to the place
 export const late = r => {
-  const [x, , z] = r.me.p;
-  return r.t > r.doneT + FREE || Math.min(x, z, 6144 - x, 6144 - z) < 300;
+  const rim = ([x, , z]) => Math.min(x, z, 6144 - x, 6144 - z),
+    q = r.land.spot;
+  // a place near the rim of the map can still be reached
+  return r.t > r.doneT + FREE || rim(r.me.p) < Math.min(300, q ? Math.max(rim(q) - 110, 60) : 300);
 };
 export const pulled = (r, h, auto, line) => {
   const had = r.t - r.doneT;

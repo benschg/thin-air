@@ -16,6 +16,14 @@ This opens <http://localhost:5180>. It needs [Node.js](https://nodejs.org) and a
 
 The maps and pictures are kept with [Git LFS](https://git-lfs.com). Run `git lfs install` once before you clone, or `git lfs pull` afterwards; without it the game finds only small text files where its mountains should be.
 
+### Flight school
+
+New here? **Flight school** on the start page takes you through everything in about three minutes: jump, glide, look around, dive and level out, turn, roll, follow the line, fly low, open the parachute, find the cross, steer and land. Juno shows every movement first, then you do it, and it goes on when it has worked. Nothing can go wrong: before you hit anything the picture goes dark for a moment and you are back up in the air. Points, times and medals do not count there.
+
+Every step can be skipped (Enter), done once more (R), and you can leave at any time (N); on a gamepad these are Y, X and B, on a phone there are buttons. A step that does not work out gives you a hint, then gets easier, and lets you go on after a while.
+
+In the headset the school is on the board with the lines (B or Y) and in the menu (A or X). A figure with a headset and two controllers stands beside your way and makes each movement; the button it presses lights up, and two rings show where your own hands are. The button "How it works in the headset" on the start page shows the same figure on the screen, one movement after the other.
+
 ### On other devices in your network
 
 ```
@@ -30,7 +38,7 @@ It prints the address to open, such as `https://192.168.1.20:5180/`. Browsers on
 2. In the headset, open its browser and go to the address that was printed, with the `https://` in front.
 3. The browser warns about the certificate: "Advanced", then "Proceed".
 4. Choose a place, press **Fly in VR** and allow it if the browser asks. The mountain then stands in front of you as a model with its lines: point at one and pull the trigger. (Pressing **Fly in VR** where the lines are shown on the screen takes you straight to the edge of that line.)
-5. Stand with room for both arms. Spread them and hold them still until the controllers buzz: that measures your reach. Then swing both arms, and you jump.
+5. You stand on the edge, Juno beside you. Make sure there is room for both arms, spread them and hold them still until the controllers buzz: that measures your reach. About a second later Juno jumps. Now you have three seconds: swing both arms, and you jump after her.
 
 | Your arms | What the suit does |
 |---|---|
@@ -38,15 +46,25 @@ It prints the address to open, such as `https://192.168.1.20:5180/`. Browsers on
 | Both pulled in | drops head first, up to about 310 km/h; spread them to pull out |
 | One pulled in, the other out | turns to the side of the arm that is in |
 | Both out, tilted like wings | turns to the lower side |
+| Both hands tilted at the wrist | fingers up: flatter, fingers down: steeper; a light trim on top of the rest |
+| One arm thrown up, the other down, fast | rolls towards the arm that goes down |
+| Past the finish: a hand to the hip, squeeze the grip, pull the hand away | opens the parachute |
 | Under the parachute: one hand down | turns to that side |
 | Under the parachute: both hands down | brakes for the landing |
+| Under the parachute: the same with the grip squeezed | pulls the front riser of that side instead: down much faster, and sooner into the turn. Below 14 m it lets go by itself |
 
 | Button | |
 |---|---|
-| Trigger | on the edge: jump without a swing; in flight: roll; past the finish: pull the parachute; after a crash or a landing: jump again |
+| Trigger | on the edge: Juno goes, and once she is gone you jump without a swing; in flight: roll; past the finish: pull the parachute; after a crash or a landing: jump again |
+| Grip | at the hip: takes hold of the parachute's handle; under the parachute: the front riser |
 | A or X | menu: carry on, start again, another line, another place, settings, leave; once more: back |
-| B or Y | see through your own eyes or from behind |
-| Thumbstick | steers too, on top of the arms |
+| B or Y | see through your own eyes or from behind; where you choose a line: flight school; in the school: skip this step |
+| Right stick | look around: turns the view (smoothly or in steps, see the settings); from behind also up and down; press it to look ahead again |
+| Left stick | steers too, on top of the arms |
+
+Through your own eyes you see your arms, gloves and wings where your hands really are. On the left forearm you wear a small instrument with the height over the ground, the speed and your points: turn the back of your hand to your face to read it.
+
+The controllers let you feel the flight: wind in a hand that is held out, air that rises or sinks on that side, the ground on the side where it is close, a shiver before the parachute stalls, and short beats for the countdown, a close pass and the line. Under "Settings" in the menu you can choose how much of that you want ("Feeling in the hands": soft, strong, off), how sharply the arms steer ("Arms steer") and where the numbers stand ("Numbers in flight": in the air, on the wrist only, or none).
 
 The small model of the mountain at the lower left shows the line, you (orange) and Juno (teal); the menu can hide it. If the controllers drop out for more than half a second, the flight waits until they are back.
 
@@ -60,7 +78,8 @@ If the headset cannot keep up, the game draws fewer trees and then fewer dots by
 |---|---|---|---|
 | Bank | ← → or A D | stick | drag sideways |
 | Dive / flare | ↑ ↓ or W S | stick | drag up / down |
-| Roll; past the finish: pull the parachute | Space | A | tap |
+| On the edge: jump after Juno; in flight: roll; past the finish: pull the parachute | Space | A | tap |
+| Look around | drag with the mouse | right stick (press it: ahead again) | drag with a second finger |
 | Start over | R | X | |
 | Flight path on or off | L | left shoulder button | |
 | Moving air: off, subtle, strong | T | | |
@@ -69,10 +88,13 @@ If the headset cannot keep up, the game draws fewer trees and then fewer dots by
 | Pause | P or Esc | Start | |
 | Sound / hide the display / frame rate | M / H / F | | |
 
-**How it scores.** Points come from three things: staying on the line, flying close to the ground, and landing on the cross. Nothing brings the total below zero, and a crash ends the run without points.
+**The start.** Every flight begins on the edge (on Mauna Kea on the skid of a helicopter), side by side with Juno. She looks over and goes first, after 1.9 seconds, or 1.1 when you jump again. Then a ring counts down three seconds: jump after her. Before she is gone you cannot. For every second you do not use up you get 100 points, for every second you are late you lose 100, up to 1,000. Nobody pushes you: you may stand there as long as you like. The clock starts when you jump, so waiting does not spoil your best time. Within the three seconds it does not matter for the race either, because Juno flies a little slower until you have caught up; what comes on top of that is her lead.
+
+**How it scores.** Points come above all from three things: staying on the line, flying close to the ground, and landing on the cross. Nothing brings the total below zero, and a crash ends the run without points.
 
 | | Points |
 |---|---|
+| The start | up to 300 for going right behind Juno; more than 3 seconds after her −100 a second, 1,000 at most, taken from the first points you make |
 | On the line | 1 for every metre. All of it within 16 to 24 m of the line, nothing beyond 54 to 80 m; hard lines are narrower |
 | Close to the ground | within 22 m, more the closer you are, times a multiplier that builds up to ×8 |
 | Extras | arches, passing Juno, low rolls; past the finish a late pull, up to 1,500 |
@@ -85,7 +107,7 @@ The orange band in the air is the line, down to the cross. It bends towards you 
 
 **Under the parachute.** It flies about 38 km/h and gets 2.3 m far for every metre down. Bank turns it, dive brings it down faster, flare pulls both brakes. For a soft landing, flare all the way from about 4 m over the ground, not earlier: held too long, the parachute stalls and drops. How you come down depends on speed, sinking and the ground: standing, running it out, sliding, rolling, into the water, into a tree, or badly. On the ground the space bar skips to the result.
 
-**The lines.** Every mountain has two or three ways down. Before you jump, a model of the mountain shows them all, with the height of the line over the ground, how hard it is and how long Juno takes. Pick one with ↑ ↓, its number or a click, turn the mountain with the mouse, and jump with the space bar.
+**The lines.** Every mountain has two or three ways down. Before you jump, a model of the mountain shows them all, with the height of the line over the ground, how hard it is and how long Juno takes. Pick one with ↑ ↓, its number or a click, turn the mountain with the mouse, and go to the edge with the space bar.
 
 | | Line | Length | Down | |
 |---|---|---|---|---|
@@ -135,13 +157,22 @@ The game itself:
 | `src/records.js` | Best times, points and medals |
 | `src/suits.js`, `src/wardrobe.js`, `src/suitpage.js` | The table of suits with their goals; the page to choose one, on the screen and in the headset |
 | `src/game.js` | One flight: contact, crash, parachute, rival, camera |
+| `src/around.js` | Looking around with a stick, the mouse or a finger, and how the view finds its way back ahead |
+| `src/edge.js` | The start: where the two stand, how they jump, the three seconds, and the camera until then |
+| `src/level.js` | A place made ready ahead: its files, its land and its picture on the card, while the lines are still being looked at |
+| `src/curtain.js`, `src/room.js` | What is seen while that goes on: somebody glides down the chosen line as far as the loading has got, on the screen and in the headset |
+| `src/fetched.js`, `src/airwork.js` | How the workers fetch their files; the light of the headset's sky, worked out beside the picture |
 | `src/flight.js` | Flight model and autopilot, shared with the tools |
 | `src/score.js`, `src/spot.js`, `src/way.js` | What gives and what costs points; the landing places; the flight path in the air |
 | `src/ragdoll.js` | The pilot after a crash: stiff parts that hang together at the joints |
 | `src/canopy.js`, `src/chute.js` | The parachute: how it opens and flies, with its numbers; how it is drawn |
 | `src/landing.js`, `src/rig.js`, `src/landcam.js` | From the pull to the last step: which way somebody lands, where hands and feet go, and the camera |
 | `src/cloth.js`, `src/laid.js` | The parachute as a cloth on the ground, and the grass it presses flat |
-| `src/vr.js`, `src/arms.js` | The flight in the headset, and how the arms steer |
+| `src/vr.js`, `src/arms.js` | The flight in the headset, and how the arms steer: every movement with its limits stands at the top of `arms.js` |
+| `src/school.js` | The flight school: the lessons, what Juno shows, how it knows that something has worked, and how it keeps you out of harm |
+| `src/schoolview.js`, `src/schoolvr.js` | The same on the screen and in the headset |
+| `src/moves.js`, `src/figure.js`, `src/how.js` | The figure that shows how to use the headset: its movements as data, how it is modelled and drawn, and its page |
+| `src/hands.js`, `src/feel.js` | Your own arms and the instrument on the wrist; what the controllers let you feel |
 | `src/sound.js` | Synthesized sound |
 
 The world and its picture:
@@ -155,8 +186,11 @@ The world and its picture:
 | `src/gl.js`, `src/glsl.js` | Picture in the headset (WebGL 2, because headset browsers do not offer WebGPU inside VR) |
 | `src/rich.js` | The finer ground, woods and clouds for a headset that is driven by a PC |
 | `src/air.js`, `src/meter.js` | Sky and exposure for the headset |
+| `src/shade.js` | The shade of trees, houses and clouds, painted once while the place is loaded |
 | `src/water.js` | Lakes and the sea |
-| `src/trees.js`, `src/things.js`, `src/works.js` | Trees, stones, arches, houses, telescopes, helicopter |
+| `src/trees.js`, `src/things.js`, `src/works.js` | Trees, stones, houses, telescopes, helicopter |
+| `src/arch.js`, `src/archwork.js` | The rock arches: what is in their files, and how the flight feels them |
+| `src/archlook.js`, `src/archgl.js` | How they are drawn, on the screen and in the headset |
 | `src/pilot.js`, `src/suit.js`, `src/pose.js` | The pilot: steps of detail, cloth and gear (one source for both kinds of picture), poses |
 | `src/puffs.js`, `src/banks.js` | Smoke, dust and spray; banks of cloud along the slopes |
 | `src/relief.js` | The small model of the mountain in the headset |
@@ -173,9 +207,13 @@ Helpers: `src/math.js`, `src/noise.js`, `src/dom.js`, `src/program.js`, and `src
 
 **Near and far.** The ground is a grid that gets finer towards you, and it gains layers of texture and relief up close. Trees come in three steps and turn into flat pictures in the distance.
 
+**Light and shade.** The mountains' shade is worked out with the heights. Everything that stands on them is painted from the sun into one large picture of the whole place while it is being loaded (8192 dots, one every 0.75 m), and so is the shade of the clouds, 49 km wide. So shade reaches as far as one can see. Close by, on the screen, sharper shade is drawn anew for every picture and handed over to the painted one without an edge. Ribs of rock and hollows are lighter and darker than what lies around them; that is measured once with the slopes.
+
+**The arches.** `build/arch.mjs` carves the three arches of the Rift and the Fjord: a wall of rock in hard and soft beds, split by joints, with hollows where slabs have come off and the fallen blocks underneath (`build/arches.mjs` says what each one looks like). They grow out of the ground they stand on, and the beds run on from the canyon walls. How much sky and sun every point gets, and how much light the ground throws back at it, is worked out there too. A coarse net and the field that a collision is measured with come with the place; the finest net, 300,000 to 630,000 triangles for each arch, is fetched while you stand on the ledge.
+
 ### Changing the made-up lines
 
-`build/terrain.mjs` first flies each line with the game's own physics, then carves the mountain around that flight and lets rain erode it. That is why every line can be flown. After changing the points of a line in `src/courses.js`, run `node build/terrain.mjs ridge`. It takes about a minute per line. Changing only the sun or the texts needs no rebuild. Their other lines (`build/lines/`) were searched on the finished mountain, which stays as it is but for the ledge to jump from.
+`build/terrain.mjs` first flies each line with the game's own physics, then carves the mountain around that flight and lets rain erode it. That is why every line can be flown. After changing the points of a line in `src/courses.js`, run `node build/terrain.mjs ridge`. It takes about a minute per line. For `rift` and `fjord` run `node build/arch.mjs rift` afterwards (two to four minutes; `QUICK=1` for a coarser trial), because the arches are kept in a file that `terrain.mjs` writes anew. Changing only the sun or the texts needs no rebuild. Their other lines (`build/lines/`) were searched on the finished mountain, which stays as it is but for the ledge to jump from.
 
 ### Pictures
 
