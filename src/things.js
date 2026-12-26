@@ -35,12 +35,3 @@ export const net=(f,lo,hi,c)=>{const N=lo.map((a,i)=>Math.ceil((hi[i]-a)/c)+1),[
     if(a!==V[at(i+1,j,k)]<0)q(at(i,j-1,k-1),at(i,j,k-1),at(i,j,k),at(i,j-1,k));if(a!==V[at(i,j+1,k)]<0)q(at(i-1,j,k-1),at(i-1,j,k),at(i,j,k),at(i,j,k-1));if(a!==V[at(i,j,k+1)]<0)q(at(i-1,j-1,k),at(i,j-1,k),at(i,j,k),at(i-1,j,k))}
   return skin(P,F)};
 export const arch=seed=>net((x,y,z)=>archField(x,y,z,seed),[-64,-34,-20],[64,54,20],1.15);
-// ---------- the canopy over its pilot: x across, y up, z back. 7 numbers a point, the last: 1 cloth, 0 line
-export const canopy=()=>{const V=[],I=[],SP=7.8,CH=2.9,H=4.1,cells=9,U=54,C=14,arc=x=>{const a=x/SP*1.72;return[Math.sin(a)*SP/1.72,Math.cos(a)*SP/1.72-SP/1.72]};
-  const foil=(c,top)=>{const t=.155*CH*(2.97*Math.sqrt(c)-1.26*c-3.52*c*c+2.84*c**3-1.03*c**4)*1.05;return top?t*.86:-t*.22};
-  for(const top of[1,0]){const b=V.length/7;for(let u=0;u<=U;u++)for(let c=0;c<=C;c++){const x=(u/U-.5)*SP,q=c/C,[X,Y]=arc(x),f=Math.abs(Math.sin(u/U*cells*Math.PI)),bul=(top?.16:-.07)*Math.sqrt(f)*Math.sin(Math.min(1,q*1.6+.25)*Math.PI*.62),a=x/SP*1.72,y=foil(Math.max(q,.004),top)+bul,chord=CH*(1-.12*(2*u/U-1)**4);V.push(X+Math.sin(a)*y,H+Y+Math.cos(a)*y,(q-.32)*chord-.10,0,0,0,1)}
-    const w=C+1;for(let u=0;u<U;u++)for(let c=0;c<C;c++){const o=b+u*w+c;top?I.push(o,o+w,o+1,o+1,o+w,o+w+1):I.push(o,o+1,o+w,o+1,o+w+1,o+w)}}
-  const n=V.length/7,N=Array.from({length:n},()=>[0,0,0]),p=i=>[V[i*7],V[i*7+1],V[i*7+2]];for(let t=0;t<I.length;t+=3){const g=cross(sub(p(I[t+1]),p(I[t])),sub(p(I[t+2]),p(I[t])));for(let k=0;k<3;k++)for(let m=0;m<3;m++)N[I[t+k]][m]+=g[m]}for(let i=0;i<n;i++){const q=nrm(N[i]);for(let m=0;m<3;m++)V[i*7+3+m]=q[m]}
-  const rope=(a,b,r=.006)=>{for(const d of[[r,0,0],[0,0,r]]){const o=V.length/7;for(const[q,s]of[[a,-1],[a,1],[b,1],[b,-1]])V.push(q[0]+d[0]*s,q[1]+d[1]*s,q[2]+d[2]*s,0,1,0,0);I.push(o,o+1,o+2,o,o+2,o+3)}};
-  for(let k=0;k<=cells;k++){const x=(k/cells-.5)*SP,[X,Y]=arc(x),s=X<0?-1:1;for(const q of[.06,.36,.66,.94])rope([s*.17,.42,(q-.5)*.12],[X*.985,H+Y-.02+foil(q,0),(q-.32)*CH-.10])}for(const s of[-1,1]){rope([s*.12,0,0],[s*.17,.44,-.05],.02);rope([s*.12,0,.02],[s*.17,.44,.05],.02)}
-  return{v:new Float32Array(V),i:new Uint32Array(I)}};

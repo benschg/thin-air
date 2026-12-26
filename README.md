@@ -62,13 +62,26 @@ If the headset cannot keep up, the game draws fewer trees and then fewer dots by
 | Dive / flare | ↑ ↓ or W S | stick | drag up / down |
 | Roll; past the finish: pull the parachute | Space | A | tap |
 | Start over | R | X | |
+| Flight path on or off | L | left shoulder button | |
 | Moving air: off, subtle, strong | T | | |
 | Camera (chase, helmet, far, from the front) | V | Y | |
 | Back to the choice of lines | N | B | |
 | Pause | P or Esc | Start | |
 | Sound / hide the display / frame rate | M / H / F | | |
 
-**How it scores.** Within 22 m of the ground you earn points, more the closer you are, and a multiplier builds up to ×8. Arches, passing Juno and low rolls pay extra. Past the finish, the later you pull, the more it pays; at 46 m the reserve opens by itself. Flying low is also faster, because the air carries better close to the ground. Glancing touches cost speed, steep ones end the run.
+**How it scores.** Points come from three things: staying on the line, flying close to the ground, and landing on the cross. Nothing brings the total below zero, and a crash ends the run without points.
+
+| | Points |
+|---|---|
+| On the line | 1 for every metre. All of it within 16 to 24 m of the line, nothing beyond 54 to 80 m; hard lines are narrower |
+| Close to the ground | within 22 m, more the closer you are, times a multiplier that builds up to ×8 |
+| Extras | arches, passing Juno, low rolls; past the finish a late pull, up to 1,500 |
+| Landing | 3,000 on the cross, falling to nothing at 60 m, and 500 more on your feet |
+| Away from the line | after 3 seconds −50 a second. Whoever is close to the ground pays nothing: a daring detour is fine |
+| Landing elsewhere | from 120 m on −5 for every metre, 1,000 at most; in the water −1,000 (beside a raft −300); among trees or on a roof −800 |
+| Hard landing, or the reserve had to open | −300, −500 |
+
+The orange band in the air is the line, down to the cross. It bends towards you when you drift off, and L puts it away. Past the finish the sign says when to pull: "Fly on" while the cross is still out of reach, then "Pull". At 46 m the reserve opens by itself. Flying low is also faster, because the air carries better close to the ground. Glancing touches cost speed, steep ones end the run.
 
 **The lines.** Every mountain has two or three ways down. Before you jump, a model of the mountain shows them all, with the height of the line over the ground, how hard it is and how long Juno takes. Pick one with ↑ ↓, its number or a click, turn the mountain with the mouse, and jump with the space bar.
 
@@ -114,7 +127,9 @@ Plain JavaScript modules and shaders. No libraries, no build step.
 | `src/start.js`, `src/result.js` | Start screen, and how a flight went |
 | `src/plan.js`, `src/study.js` | The choice of a line: the mountain as a model, the profile, what is known about each line |
 | `src/records.js` | Best times, points and medals |
-| `src/game.js` | One flight: scoring, contact, crash, parachute, rival, camera |
+| `src/game.js` | One flight: contact, crash, parachute, rival, camera |
+| `src/score.js`, `src/spot.js` | What gives and what costs points; the landing places |
+| `src/way.js` | The flight path in the air |
 | `src/flight.js` | Flight model and autopilot, shared with the tools |
 | `src/land.js`, `src/landwork.js` | Heights, distance to the ground, mountain shadows; which squares of ground to draw how finely |
 | `src/outside.js`, `src/outwork.js` | The finer country around a place: fetched and prepared in the background |
@@ -161,7 +176,7 @@ node build/place.mjs eiger work 5        # test it and write assets/eiger/
 
 The lines in the game are kept in `build/lines/`; `node build/place.mjs eiger work` without a number uses them again. The search is partly chance and finds a different line each time.
 
-**Another line for a place.** Describe in `build/plans.mjs` where to look for it, under a name such as `eiger_west`, and add it to `LINES` in `src/courses.js`. Then
+**Another line for a place.** Describe in `build/plans.mjs` where to look for it, under a name such as `eiger_west`, and add it to `LINES` in `src/courses.js`, with a `spot` to land on: open and level ground, low enough past the finish that a parachute gets there (it flies 2.3 m far for every metre of height). Then
 
 ```
 node build/line.mjs eiger_west work list      # cliffs to jump from

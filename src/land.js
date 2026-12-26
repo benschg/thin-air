@@ -1,5 +1,5 @@
 // The land as the game knows it: heights, slopes, what stands on it, and the shade the mountains throw.
-import {FINE,SIZE,FAR,FCELL,FSIZE,FOFF,DS} from './courses.js';
+import {FINE,SIZE,FAR,FCELL,FSIZE,FOFF,DS,linesOf} from './courses.js';
 import {clamp,mix,sst,mad,dot} from './math.js';import {bump} from './noise.js';import {Path} from './flight.js';import {archField,HOLE} from './things.js';import {domeField} from './works.js';
 export const unpack=(b,N,q,low=0)=>{const H=new Float32Array(N*N),V=new Uint16Array(N*N),M=N*N;for(let j=0,p=0;j<N;j++)for(let i=0;i<N;i++,p++){const z=b[p]|b[M+p]<<8,d=z&1?~(z>>1):z>>1,e=i&&j?V[p-1]+V[p-N]-V[p-N-1]:i?V[p-1]:j?V[p-N]:0,v=(e+d)&65535;V[p]=v;H[p]=v/q-500+low}return H};
 const w0=t=>(1-t)*(1-t)*(1-t)/6,w1=t=>(3*t*t*t-6*t*t+4)/6,w2=t=>(-3*t*t*t+3*t*t+3*t+1)/6,w3=t=>t*t*t/6;
@@ -7,6 +7,7 @@ const cubic=(H,N,x,y)=>{x=clamp(x,1,N-2.001);y=clamp(y,1,N-2.001);const i=Math.f
 export const lin=(H,N,x,y)=>{x=clamp(x,0,N-1.001);y=clamp(y,0,N-1.001);const i=x|0,j=y|0,u=x-i,v=y-j,o=j*N+i;return(H[o]*(1-u)+H[o+1]*u)*(1-v)+(H[o+N]*(1-u)+H[o+N+1]*u)*v};
 // rows for columns, in small blocks
 const flip=(A,N)=>{const B=new Float32Array(N*N),K=32;for(let b=0;b<N;b+=K)for(let a=0;a<N;a+=K){const je=Math.min(b+K,N),ie=Math.min(a+K,N);for(let j=b;j<je;j++)for(let i=a;i<ie;i++)B[i*N+j]=A[j*N+i]}return B};
+export const RAFT=[29,.9],CLEAR=[34,50,84];   // a raft: half its side, and how high it is over the water. CLEAR: so far round a landing place there are no trees and no stones: in real places, in the desert, and in a wood that is made up, where it is a meadow, wide enough to come in over the trees
 export class Land{
   // near: a point every 3 m, or every metre: how many there are tells. what the survey saw need not be left to chance: rough
   // F, FN, Fc: the far map, its points and how far apart they are. a strong computer puts finer ones in its place later: a ring R of 16 km and a wide map, both laid out in this.out (src/outside.js)
@@ -15,20 +16,21 @@ export class Land{
     this.houses=path.houses||[];this.domes=path.domes||[];this.take(path);
     this.Sf=this.shade(this.F,FAR,FCELL,null);this.S=this.shade(this.H,N,this.cell,(x,z)=>lin(this.Sf,FAR,(x-FOFF)/FCELL,(z-FOFF)/FCELL));this.bounds();this.place(things)}
   // the line that is flown. a place can have several, and changing it changes nothing else. the rock arches stand on the first one
-  take(path){const line=q=>{const P=[];for(let i=0;i<q.length;i+=4)P.push(q.slice(i,i+4));return new Path(P,path.ds)},c=this.c,A=line(path.first||path.line);this.path=path.first?line(path.line):A;this.info=path;this.finish=path.finish;this.ref=null;
+  take(path){const line=q=>{const P=[];for(let i=0;i<q.length;i+=4)P.push(q.slice(i,i+4));return new Path(P,path.ds)},c=this.c,A=line(path.first||path.line);this.path=path.first?line(path.line):A;this.info=path;this.finish=path.finish;this.ref=null;const q=path.spot;this.raft=q?.[2]?[q[0],c.water+RAFT[1],q[1],RAFT[0]]:null;this.spot=q?[q[0],this.h(q[0],q[1]),q[1]]:null;
     this.arches=c.arches.map((k,i)=>{const s=A.P.findIndex(p=>p[3]>=k)*DS,p=A.at(s),f=A.dir(s);let at=s;if(A!==this.path){let d=60;at=1e9;this.path.P.forEach((q,j)=>{const e=Math.hypot(q[0]-p[0],q[1]-p[1],q[2]-p[2]);if(e<d){d=e;at=j*DS}})}return{s:at,p:[p[0],p[1]-3,p[2]],yaw:Math.atan2(f[0],-f[2]),seed:c.seed+i*3.7}})}
   // the lower edge of the sunlight over every point: whatever stands higher than this is in the sun
   // it is worked out line after line towards the sun. the lines have to lie one behind the other in memory, or it takes ten times as long
   shade(H,N,cell,out){const[sx,sy,sz]=this.sun,h=Math.hypot(sx,sz),dx=sx/h,dz=sz/h,X=Math.abs(dx)>Math.abs(dz),k=X?dz/Math.abs(dx):dx/Math.abs(dz),dir=(X?dx:dz)>0?1:-1,len=cell/Math.max(Math.abs(dx),Math.abs(dz)),fall=len*sy/h,A=X?flip(H,N):H,S=new Float32Array(N*N);
     for(let a=0;a<N;a++){const m=dir>0?N-1-a:a,q=m+dir,o=m*N;for(let n=0;n<N;n++){const t=n+k;let v;
         if(q<0||q>=N||t<0||t>N-1.001)v=out?out((X?q:t)*cell,(X?t:q)*cell):-1e4;else{const i=t|0,f=t-i,p=q*N+i,a0=A[p],s0=S[p],a1=A[p+1],s1=S[p+1];v=(a0>s0?a0:s0)*(1-f)+(a1>s1?a1:s1)*f}S[o+n]=v-fall}}return X?flip(S,N):S}
-  h(x,z){const e=Math.min(x,z,SIZE-x,SIZE-z),w=sst(40,230,e);return(w>0?w*cubic(this.H,this.N,x/this.cell,z/this.cell):0)+(w<1?(1-w)*this.beyond(x,z):0)}
+  afloat(x,z){const q=this.raft;return!!q&&Math.abs(x-q[0])<q[3]&&Math.abs(z-q[2])<q[3]}
+  h(x,z){if(this.raft&&this.afloat(x,z))return this.raft[1];const e=Math.min(x,z,SIZE-x,SIZE-z),w=sst(40,230,e);return(w>0?w*cubic(this.H,this.N,x/this.cell,z/this.cell):0)+(w<1?(1-w)*this.beyond(x,z):0)}
   // the ground outside the inner square: ring and wide map, the one fading into the other
   beyond(x,z){let w=0;const r=this.out&&this.out.ring;if(r){const e=Math.min(x,z)-r.off,f=r.off+r.n*r.cell-Math.max(x,z);w=sst(60,700,Math.min(e,f))}return(w>0?w*cubic(this.R,r.n,(x-r.off)/r.cell,(z-r.off)/r.cell):0)+(w<1?(1-w)*cubic(this.F,this.FN,(x-FOFF)/this.Fc,(z-FOFF)/this.Fc):0)}
-  n(x,z){const e=2.5,a=(this.h(x-e,z)-this.h(x+e,z))/(2*e),b=(this.h(x,z-e)-this.h(x,z+e))/(2*e),l=Math.hypot(a,1,b);return[a/l,1/l,b/l]}
+  n(x,z){if(this.raft&&this.afloat(x,z))return[0,1,0];const e=2.5,a=(this.h(x-e,z)-this.h(x+e,z))/(2*e),b=(this.h(x,z-e)-this.h(x,z+e))/(2*e),l=Math.hypot(a,1,b);return[a/l,1/l,b/l]}
   lit(p){return p[1]>lin(this.S,this.N,p[0]/this.cell,p[2]/this.cell)}
   // how far the nearest rock, water or arch is, and which way is out. looks straight down and to all sides
-  near(p,reach=26){let d=1e9,n=[0,1,0],at=null,k='ground';const try_=(x,z)=>{const h=this.h(x,z),m=this.n(x,z),b=bump(x,h,z,m[1],this.rough),q=[x+m[0]*b,h+m[1]*b,z+m[2]*b],v=[p[0]-q[0],p[1]-q[1],p[2]-q[2]],own=x===p[0]&&z===p[2],r=Math.hypot(v[0],v[1],v[2])||1,e=own?dot(v,m):r;if(e<d){d=e;n=own?m:[v[0]/r,v[1]/r,v[2]/r];at=q}};
+  near(p,reach=26){let d=1e9,n=[0,1,0],at=null,k='ground';const try_=(x,z)=>{const h=this.h(x,z),m=this.n(x,z),b=this.raft&&this.afloat(x,z)?0:bump(x,h,z,m[1],this.rough),q=[x+m[0]*b,h+m[1]*b,z+m[2]*b],v=[p[0]-q[0],p[1]-q[1],p[2]-q[2]],own=x===p[0]&&z===p[2],r=Math.hypot(v[0],v[1],v[2])||1,e=own?dot(v,m):r;if(e<d){d=e;n=own?m:[v[0]/r,v[1]/r,v[2]/r];at=q}};
     try_(p[0],p[2]);const under=d;if(d>-1)for(const r of[2.5,6,12,reach]){if(r>d*1.6+3)break;for(let a=0;a<8;a++){const g=a*.7854+r;const x=p[0]+Math.cos(g)*r,z=p[2]+Math.sin(g)*r;if(this.h(x,z)>p[1]-d*1.02-2.4)try_(x,z)}}
     if(under<0){d=under}
     const w=p[1]-this.c.water;if(w<d){d=w;n=[0,1,0];at=[p[0],this.c.water,p[2]];k='water'}
@@ -38,7 +40,8 @@ export class Land{
   // the closest tree: a cone, seventeen metres tall at size 1
   tree(p){let best=1e9,b=null;for(const o of this.around(p[0],p[2])){const T=this.trees,x=T[o],y=T[o+1],z=T[o+2],s=T[o+3],H=17*s*(T[o+5]&&this.bush?.24:1),q=p[1]-y;if(q>H+12||q<-3)continue;const r=Math.hypot(p[0]-x,p[2]-z),R=(this.bush?2.6*s:.20*17*s*Math.max(0,1-q/H)),d=q>H?Math.hypot(r,q-H):(r-R)*.96;if(d<best){best=d;b={x,y,z,s,r,q}}}return{d:best,t:b}}
   *around(x,z){const i=Math.floor(x/this.G),j=Math.floor(z/this.G);for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){if(i+a<0||j+b<0||i+a>=this.gn||j+b>=this.gn)continue;const c=(j+b)*this.gn+i+a;for(let k=this.at[c];k<this.at[c+1];k++){const o=k*8;if(Math.abs(this.trees[o]-x)<16&&Math.abs(this.trees[o+2]-z)<16)yield o}}}
-  place(b){const V=new DataView(b.buffer,b.byteOffset,b.length),n=b.length/8,all=[[],[]];this.bush=this.c.name==='rift';for(let i=0;i<n;i++){const x=V.getUint16(i*8,true)/10,z=V.getUint16(i*8+2,true)/10,s=V.getUint8(i*8+4)/60,r=V.getUint8(i*8+5)/255,k=V.getUint8(i*8+6);all[k<2?0:1].push([x,0,z,s,r*6.2832*7,k,(r*13.7+s*3.1)%1,0])}
+  place(b){const V=new DataView(b.buffer,b.byteOffset,b.length),n=b.length/8,all=[[],[]];this.bush=this.c.name==='rift';// for every line of the place, because which one he takes is chosen later. with a ragged edge where it is made up
+    const Q=linesOf(this.c).map(l=>l.spot).filter(q=>q&&!q[2]),free=CLEAR[this.c.real?0:this.bush?1:2],inside=(x,z)=>Q.some(q=>{const a=x-q[0],b=z-q[1],d=Math.hypot(a,b);if(this.c.real||d>free*1.3)return d<free;const w=Math.atan2(b,a);return d<free*(1+.12*Math.sin(w*3+q[0])+.09*Math.sin(w*7+q[1]))});for(let i=0;i<n;i++){const x=V.getUint16(i*8,true)/10,z=V.getUint16(i*8+2,true)/10,s=V.getUint8(i*8+4)/60,r=V.getUint8(i*8+5)/255,k=V.getUint8(i*8+6);if(inside(x,z))continue;all[k<2?0:1].push([x,0,z,s,r*6.2832*7,k,(r*13.7+s*3.1)%1,0])}
     const G=this.G=96,gn=this.gn=Math.ceil(SIZE/G),sort=l=>{const c=q=>Math.min(gn-1,Math.floor(q[2]/G))*gn+Math.min(gn-1,Math.floor(q[0]/G));const at=new Uint32Array(gn*gn+1),B=Array.from({length:gn*gn},()=>[]);for(const q of l)B[c(q)].push(q);const o=new Float32Array(l.length*8),ball=new Float32Array(gn*gn*4);let k=0;B.forEach((L,ci)=>{at[ci]=k;let lo=1e9,hi=-1e9;for(const q of L){q[1]=this.h(q[0],q[2])-(q[5]>=2?q[3]*.25:.25);lo=Math.min(lo,q[1]);hi=Math.max(hi,q[1]+q[3]*17);o.set(q,k++*8)}ball.set([(ci%gn+.5)*G,(lo+hi)/2,(Math.floor(ci/gn)+.5)*G,Math.hypot(G*.75,(hi-lo)/2)],ci*4)});at[gn*gn]=k;return{o,at,ball,n:l.length}};
     const T=sort(all[0]),R=sort(all[1]);this.trees=T.o;this.at=T.at;this.treeKinds=[0,1].map(k=>{for(let i=5;i<T.o.length;i+=8)if(T.o[i]===k)return true;return false});this.treeSet=T;this.stoneSet=R}
   // trees and houses of the ring, in tiles. a tree is eight numbers here as well: place, size, turn, kind, how light it is, 0

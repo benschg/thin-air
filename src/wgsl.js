@@ -29,7 +29,7 @@ struct Frame{vp:mat4x4f,vpN:mat4x4f,vpP:mat4x4f,la:mat4x4f,lb:mat4x4f,lp:mat4x4f
  cam:vec4f,dcam:vec4f,R:vec4f,U:vec4f,F:vec4f,sun:vec4f,res:vec4f,misc:vec4f,fog:vec4f,look:vec4f,tint:vec4f,shw:vec4f,post:vec4f,me:vec4f,net:vec4f,ring:vec4f};
 // cam.w time. dcam: how far the camera has moved, .w seconds since. R,U: half the picture wide and high at distance 1. misc: frame, kind of land, water level, snow line
 // R.w: height at which the clouds begin. U.w: how much of the sky they cover. F.w: up to where grass grows on ledges. tint.w: how clearly the rock lies in beds. me.rgb: colour of the bare rock
-// fog: density, height it thins out over, level it lies at, turbidity. look: streak length, rush, veil, exposure. shw: which two kinds of tree grow here, share of gold in autumn. me: .w metres from the player to the ground. net: the net of the land (see MESH in gpu.js): how far the finest squares reach, m, points along the side of a square. ring: how far off trees are still drawn one by one
+// fog: density, height it thins out over, level it lies at, turbidity. look: streak length, rush, veil, exposure. shw: which two kinds of tree grow here, share of gold in autumn. me: .w metres from the player to the ground. net: the net of the land (see MESH in gpu.js): how far the finest squares reach, m, points along the side of a square. .zw the middle of the landing place, x z. ring: how far off trees are still drawn one by one
 @group(0) @binding(0) var<uniform> F:Frame;
 const PI=3.14159265;${NEAR_MAP}const SIZE=${SIZE}.;
 fn lum(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
@@ -130,7 +130,12 @@ fn sunC(y:f32)->vec3f{return E0*T(y*.001,F.sun.y);}
 fn ggx(n:vec3f,v:vec3f,l:vec3f,r:f32,f0:f32)->f32{let h=normalize(v+l);let a=r*r;let nh=sat(dot(n,h));let d=nh*nh*(a*a-1.)+1.;let nl=sat(dot(n,l));let nv=abs(dot(n,v))+1e-4;let k=(r+1.)*(r+1.)/8.;let g=1./((nv*(1.-k)+k)*(nl*(1.-k)+k)*4.);return a*a/(PI*d*d)*g*(f0+(1.-f0)*pow(1.-sat(dot(h,v)),5.))*nl;}
 `;
 // ---------- the land
-export const LAND=SCENE+/* wgsl */`
+const CLOTH=/* wgsl */`
+// the cloth laid out on the landing place: a cross, and round it two rings of panels, orange and white in turn, on snow orange and blue. f: how wide a dot of the picture is there, m. gives its colour and how much of the dot it covers
+fn strip(x:f32,h:f32,f:f32)->f32{return sat(.5+(h-abs(x))/f)*min(1.,2.*h/f);}
+fn cloth(p:vec2f,foot:f32)->vec4f{let q=p-F.net.zw;let r=length(q);if(r>30.){return vec4f(0.);}let f=max(foot,.04);let or=vec3f(.86,.15,.012);let wh=vec3f(.78,.77,.74);var o=vec4f(or,max(strip(q.x,1.,f)*strip(q.y,7.,f),strip(q.y,1.,f)*strip(q.x,7.,f)));if(r>10.){let big=r>20.;let R=select(12.6,28.,big);let N=select(16.,34.,big);let u=atan2(q.y,q.x)/6.2831853*N+N;let l=6.2831853*R/N;o=vec4f(select(wh,or,(i32(floor(u))&1)==0),strip(r-R,select(.62,.75,big),f)*strip((fract(u)-.5)*l,l*.36,f));}return o;}
+`;
+export const LAND=SCENE+CLOTH+/* wgsl */`
 struct V{@builtin(position) p:vec4f,@location(0) rel:vec3f,@location(1) cp:vec4f,@location(2) pp:vec4f};
 // q: corner inside the patch 0..1, i: where the patch lies, how large it is, and its step of detail
 @vertex fn vs(@location(0) q_:vec2f,@location(1) i:vec4f)->V{let hem=step(5.,q_.x);let q=q_-10.*hem;let QN=F.net.y;let sp=i.z/QN;let g=i.xy+q*i.z;let r=F.net.x*exp2(i.w);let h0=land(g,sp).x;let d=length(vec3f(g.x,h0,g.y)-F.cam.xyz);let m=smoothstep(0.,1.,(d/r-.68)/.27);
@@ -239,6 +244,7 @@ fn crowns(p:vec2f,s:f32)->vec4f{let q=p/s;let i=vec2i(floor(q));let f=q-floor(q)
    let u=vec2f(dot(p.xz,vec2f(.8,.6)),dot(p.xz,vec2f(-.6,.8)));let w1=textureSampleLevel(tZ,sW,u/vec2f(9.,46.),clamp(log2(foot*30.),0.,8.)).rg-.5;let sa=vec3f(.86,.885,.93)*(.93+.10*z2.g);alb=mix(alb,sa,sn);pn=mix(pn,vec3f(s1.n.x*.45+s2.n.x*.5+w1.x*.55,0.,-(s1.n.y*.45+s2.n.y*.5)+w1.y*.35),sn);n=normalize(mix(n,n0,sn*.65));wrap=sn*.30;rough=mix(rough,.55,sn);thin*=1.-sn;ao=mix(ao,min(1.,ao*1.15),sn);}}
  // the wet edge of the sea
  if(F.misc.z>-1000.){let e=select(1.25,1.9,F.misc.y<2.5);let w=smoothstep(F.misc.z+e,F.misc.z+e*.35,p.y+z2.r*e*.6);alb*=1.-.55*w;rough=mix(rough,.35,w);}
+ {let c=cloth(p.xz,foot);if(c.a>0.){alb=mix(alb,select(c.rgb,vec3f(.03,.07,.22),c.b>.5&&lum(alb)>.42&&alb.b>alb.r*.95)*(.74+.42*textureSampleLevel(tZ,sW,p.xz/2.7,0.).r),c.a);pn*=1.-.8*c.a;n=normalize(mix(n,n0,.6*c.a));thin*=1.-c.a;rough=mix(rough,.8,c.a);ao=mix(ao,1.,.5*c.a);}}
  n=normalize(n+pn*mix(.85,.55,vf)*(1.-stand));
  let nl=dot(n,F.sun.xyz);var sh=shLand(p+n0*1.2);if(sh>0.&&d<420.){sh*=shMap(i.rel,n0,i.p.xy);}sh*=smoothstep(-.10,.12,dot(n0,F.sun.xyz)+.06)*rsh;
  let Es=sunC(p.y);var L=alb*(Es*sh*max((nl+wrap)/(1.+wrap),0.)/PI+ambient(n)*mix(ao,1.,.06));
@@ -339,29 +345,18 @@ fn tri3(l:i32,p:vec3f,n:vec3f,s:f32)->mat2x3f{var w=pow(abs(n),vec3f(4.));w/=w.x
 struct P{@builtin(position) p:vec4f,@location(0) uv:vec2f,@location(1) n:vec3f,@location(2) q:vec3f};
 // stones that lie about round the camera, wherever no grass grows
 override GN:i32=100;override GS:f32=1.15;
-@vertex fn vsG(@location(0) p:vec3f,@location(1) n:vec3f,@builtin(instance_index) ii:u32)->V{var o:V;o.p=vec4f(0.,0.,-1.,1.);let cell=vec2i(floor(F.cam.xz/GS))+vec2i(i32(ii)%GN-GN/2,i32(ii)/GN-GN/2);let h=vec4f(h3(vec3i(cell,1)),h3(vec3i(cell,2)),h3(vec3i(cell,3)),h3(vec3i(cell,4)));let g=(vec2f(cell)+h.xy)*GS;let R=f32(GN)*GS*.5;let dh=distance(g,F.cam.xz);if(dh>R){return o;}
+@vertex fn vsG(@location(0) p:vec3f,@location(1) n:vec3f,@builtin(instance_index) ii:u32)->V{var o:V;o.p=vec4f(0.,0.,-1.,1.);let cell=vec2i(floor(F.cam.xz/GS))+vec2i(i32(ii)%GN-GN/2,i32(ii)/GN-GN/2);let h=vec4f(h3(vec3i(cell,1)),h3(vec3i(cell,2)),h3(vec3i(cell,3)),h3(vec3i(cell,4)));let g=(vec2f(cell)+h.xy)*GS;let R=f32(GN)*GS*.5;let dh=distance(g,F.cam.xz);if(dh>R||distance(g,F.net.zw)<30.){return o;}
  let n2=nor(g,0.);let ny=sqrt(max(.02,1.-n2.x*n2.x-n2.y*n2.y));if(ny<.52){return o;}var q=vec3f(g.x,land(g,.3).x,g.y);let kind=i32(F.misc.y);if(q.y<F.misc.z+.3){return o;}let cv=textureSampleLevel(tC,sL,(g/CELL+.5)/FINE,0.);var w=.55*(1.-.96*grassy(q,ny));if(kind==3){w*=1.-cv.g;}if(F.misc.w<9000.){w*=1.-smoothstep(F.misc.w-260.,F.misc.w+160.,q.y)*smoothstep(.55,.72,ny);}if(h.z>w){return o;}
  let N=vec3f(n2.x,ny,n2.y);q+=N*(bump4(q,ny).x+micro(q,ny).x*(1.-smoothstep(44.,72.,distance(q,F.cam.xyz))));let s=mix(.035,.42,pow(h.w,7.))*(1.-smoothstep(R*.7,R,dh))*(.8+.4*h.x);let c=cos(h.z*40.);let sn=sin(h.z*40.);let r=vec3f(p.x*c-p.z*sn,p.y*.72,p.x*sn+p.z*c);o=put(q+r*s-F.cam.xyz);o.n=vec3f(n.x*c-n.z*sn,n.y,n.x*sn+n.z*c);o.uv=p*s;o.k=vec4f(h.y,0.,0.,2.);return o;}
 struct Shot{m:mat4x4f,n:mat4x4f};@group(1) @binding(0) var<uniform> shot:Shot;
 @vertex fn vsP(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) uv:vec2f)->P{return P(shot.m*vec4f(p,1.),uv,(shot.n*vec4f(n,0.)).xyz,p);}
 @fragment fn fsP(i:P)->@location(0) vec4f{var g=.35;let fine=step(1.5,i.uv.x);let t=textureSample(tW,sW,i.uv-vec2f(2.*fine,0.),i32(fine+.1));if(i.uv.x>=0.){if(t.a<.42){discard;}g=t.g/max(t.a,.2);}let n=normalize(i.n);return vec4f(n.xy*.5+.5,clamp((.12+g*.7+length(i.q.xz)*1.6+i.q.y*.12)*length(i.n),0.,1.),1.);}
 `;
-// ---------- the pilots and their canopies
+// ---------- the pilots. the parachute has its own file (chute.js)
 export const PILOT=SCENE+/* wgsl */`
-struct Who{b:array<mat4x4f,11>,o:array<mat4x4f,11>,a:vec4f,c:vec4f,u:vec4f,f:vec4f,d:array<vec4f,10>};   // bones now and a picture ago. a: flutter, air in the suit, colours, seconds. c: how far the canopy is open, u f: its up and forward. d: the suit (suit.js)
+struct Who{b:array<mat4x4f,11>,o:array<mat4x4f,11>,a:vec4f,c:vec4f,d:array<vec4f,10>};   // bones now and a picture ago. a: flutter, air in the suit, colours, seconds. c: how loose the arm wings hang, how far the feet are pulled up. d: the suit (suit.js)
 @group(1) @binding(0) var<storage,read> W:array<Who,2>;
-`+SUIT_WGSL+/* wgsl */`// ---------- canopy: nine cells that swell, and the lines down to the shoulders
-struct C{@builtin(position) p:vec4f,@location(0) rel:vec3f,@location(1) n:vec3f,@location(2) r:vec3f,@location(3) cp:vec4f,@location(4) pp:vec4f,@location(5) @interpolate(flat) k:vec2u};
-struct IC{@location(0) p:vec3f,@location(1) n:vec3f,@location(2) k:f32,@builtin(instance_index) i:u32};
-// open: 0 packed .. 1 full. the cells fill from the middle
-fn blow(q:vec3f,k:f32,o:f32,t:f32)->vec3f{var p=q;let e=smoothstep(0.,1.,o);let wob=(1.-e)*.35+.012;p.x*=mix(.10,1.,e*e);p.z*=mix(.35,1.,sqrt(e));p.y=mix(p.y*.92,p.y,e)+select(0.,sin(p.x*2.1+t*9.)*wob*.5+sin(p.z*3.+t*13.)*wob*.3,k>.5);return p;}
-@vertex fn vsC(i:IC)->C{let w=W[i.i];let m=w.b[1];let mo=w.o[1];var o:C;let q=blow(i.p,i.k,w.c.x,F.cam.w);let root=(m*vec4f(0.,.08,-.42,1.)).xyz;let r0=(mo*vec4f(0.,.08,-.42,1.)).xyz;
- // it hangs over the pilot: the frame is its own
- let U=w.u.xyz;let f=w.f.xyz;let R=cross(f,U);let rel=root+R*q.x+U*q.y-f*q.z;o.rel=rel;o.p=F.vp*vec4f(rel,1.);o.cp=F.vpN*vec4f(rel,1.);o.pp=F.vpP*vec4f(r0+R*q.x+U*q.y-f*q.z,1.);o.n=R*i.n.x+U*i.n.y-f*i.n.z;o.r=i.p;o.k=vec2u(u32(i.k),i.i);return o;}
-@fragment fn fsC(i:C,@builtin(front_facing) ff:bool)->Out{let p=i.rel+F.cam.xyz;let v=normalize(-i.rel);var n=normalize(i.n);if(dot(n,v)<0.){n=-n;}let Es=sunC(p.y);let sl=shLand(p);if(i.k.x==0u){return Out(vec4f(vec3f(.25)*(Es*sl*.12+ambient(vec3f(0.,1.,0.))),1.),vel(i.cp,i.pp));}
- let c=floor((i.r.x/7.8+.5)*9.);let a=abs(c-4.);let w=i.k.y;var alb=W[w].d[3].rgb;if(a==1.){alb=W[w].d[1].rgb;}else if(a==2.){alb=W[w].d[2].rgb;}else if(a==3.){alb=W[w].d[1].rgb*.72;}else if(a>3.){alb=W[w].d[0].rgb*1.6;}
- let g=vnd(i.r*vec3f(3.,1.,2.));n=normalize(n+g.yzw*.12);let nl=dot(n,F.sun.xyz);var L=alb*(Es*sl*max(nl,0.)/PI+ambient(n)*.8);L+=pow(alb,vec3f(.8))*Es*sl*max(-nl,0.)*.16;return Out(vec4f(L,1.),vel(i.cp,i.pp));}
-`;
+`+SUIT_WGSL;
 // ---------- smoke, dust, snow in the air
 export const PUFF=SCENE+/* wgsl */`
 @group(1) @binding(0) var tDp:texture_depth_2d;
@@ -387,6 +382,21 @@ fn at(o:u32,t:f32)->vec4f{let x=clamp(t,0.,1.)*f32(KN-1u);let i=min(u32(x),KN-2u
  var a=h.w*A[0].z*(.10+.90*k)*smoothstep(0.,.35,s)*(1.-smoothstep(.93,1.,s)*.6);if(far){a*=smoothstep(230.,520.,d)*min(1.,1.5*exp(-d/2600.))*smoothstep(3300.,2700.,d)*smoothstep(0.,4.,age)*smoothstep(0.,6.,h.y+h.z-age);}else{a*=smoothstep(16.,70.,d)*smoothstep(310.,190.,d)*mix(.30,1.,smoothstep(.995,.90,dot(rel/d,F.F.xyz)))*smoothstep(0.,.8,age);}
  v.c=vec4f(c*(lum(sunC(rel.y+F.cam.y))*.17+lum(amb[2].rgb)*1.6),a);return v;}
 @fragment fn fs(i:V)->@location(0) vec4f{let z=textureLoad(tDp,vec2i(i.p.xy),0);let gap=.12/max(z,1e-6)-1./i.p.w;let a=i.c.a*(1.-i.q.y*i.q.y)*sat(gap/(1.+i.s*2.));if(a<.003){discard;}return vec4f(i.c.rgb*a,a);}
+`;
+// ---------- the flight path: the chosen line as a narrow band in the air (way.js), orange with a light border like the cloth at the landing place, so that it can be seen on snow, rock, meadow and sky. it glows a little when he is on it
+export const WAY=SCENE+/* wgsl */`
+@group(1) @binding(0) var tDp:texture_depth_2d;@group(1) @binding(1) var<storage,read> A:array<vec4f>;
+struct V{@builtin(position) p:vec4f,@location(0) q:vec2f,@location(1) c:vec4f,@location(2) @interpolate(flat) l:f32};
+// ii 0: the line, 1: the piece that leads back to it. the far end is drawn first. never thinner than two dots of the picture, fainter instead
+@vertex fn vs(@builtin(vertex_index) vi:u32,@builtin(instance_index) ii:u32)->V{var v:V;v.p=vec4f(2.,2.,2.,1.);let n=u32(A[ii].x);let o=select(2u+24u,2u,ii==1u);let e=array<vec2u,6>(vec2u(0,0),vec2u(0,1),vec2u(1,1),vec2u(0,0),vec2u(1,1),vec2u(1,0))[vi%6u];if(vi/6u+1u>=n){return v;}
+ let i=n-1u-vi/6u-e.x;let q=A[o+i];let rel=q.xyz-F.cam.xyz;let d=length(rel);let g=A[o+min(i+1u,n-1u)].xyz-A[o+max(i,1u)-1u].xyz;let m=cross(rel/d,g/max(length(g),1e-4));let l=max(length(m),1e-4);let side=f32(e.y)*2.-1.;
+ let px=2.*length(F.U.xyz)*F.res.w*d;let w=max(.80,px*2.7);v.p=F.vpN*vec4f(rel+m/l*side*w,1.);v.q=vec2f(q.w,side);
+ let on=A[0].z;var a=smoothstep(16.,75.,d)*mix(1.,.42,smoothstep(500.,3600.,d))*A[0].w;var c=mix(vec3f(.86,.11,.008),vec3f(1.,.22,.02),on);
+ if(ii==1u){a*=A[1].y*smoothstep(0.,.25,q.w)*smoothstep(1.,.8,q.w);c=vec3f(.86,.11,.008);}else{let s=q.w-A[0].y;let past=A[1].w;a*=mix(.2,1.,smoothstep(-10.,45.,s))*mix(mix(1.,.32,smoothstep(-10.,60.,q.w-A[1].z)),mix(.26,1.,smoothstep(-10.,60.,q.w-A[1].z)),past);a*=mix(.86,1.,smoothstep(420.,60.,s));}
+ v.l=lum(sunC(rel.y+F.cam.y))*.17+lum(amb[2].rgb)*1.6;v.c=vec4f(c*v.l,a);return v;}
+// a slow swell along it shows how fast it goes by. behind rock and trees only a hint of it is left, and nothing far behind them
+@fragment fn fs(i:V)->@location(0) vec4f{let x=abs(i.q.y);let core=smoothstep(.56,.36,x);let rim=smoothstep(.86,.70,x)*(1.-core);let edge=smoothstep(1.,.7,x)*.35;let k=smoothstep(.45,.12,fwidth(i.q.x)/26.);let z=textureLoad(tDp,vec2i(i.p.xy),0);let gap=.12/max(z,1e-6)-1./i.p.w;
+ let a=i.c.a*(.84+.16*k*cos(i.q.x*.2417))*select(.12*exp(gap/70.),1.,gap>0.);let m=max(core*.95+rim*.8,edge);if(a*m<.003){discard;}return vec4f((i.c.rgb*core+vec3f(1.,.90,.74)*i.l*rim*.8)*a,a*m);}
 `;
 // ---------- the air between here and there: haze, mist in the valleys, and the shadows of the mountains in both
 export const HAZE=SCENE+/* wgsl */`
@@ -448,10 +458,10 @@ fn sunSeen()->vec3f{let S=F.vpN*vec4f(F.sun.xyz,0.);if(S.w<=0.){return vec3f(0.)
  let gr=ign(i.p.xy*1.37+17.)+ign(i.p.yx*1.13+3.)-1.;c+=gr*.017*(1.-l*.6);c=mix(c,vec3f(1.,.955,.86),F.look.z);return vec4f(c,1.);}
 `;
 // ---------- grass round the camera: nine corners make a blade, five blades a tuft. where it stands is worked out here, nothing is stored
-export const GRASS=SCENE+/* wgsl */`
+export const GRASS=SCENE+CLOTH+/* wgsl */`
 override GN:i32=190;override GS:f32=.40;override GK:f32=1.;override GI:f32=0.;
 struct G{@builtin(position) p:vec4f,@location(0) rel:vec3f,@location(1) n:vec3f,@location(2) c:vec3f,@location(3) cp:vec4f,@location(4) pp:vec4f,@location(5) t:f32};
-@vertex fn vs(@builtin(vertex_index) vi:u32,@builtin(instance_index) ii:u32)->G{var o:G;o.p=vec4f(0.,0.,-1.,1.);let cell=vec2i(floor(F.cam.xz/GS))+vec2i(i32(ii)%GN-GN/2,i32(ii)/GN-GN/2);let h=vec4f(h3(vec3i(cell,5)),h3(vec3i(cell,6)),h3(vec3i(cell,7)),h3(vec3i(cell,8)));let g=(vec2f(cell)+h.xy)*GS;let R=f32(GN)*GS*.5;let dh=distance(g,F.cam.xz);if(dh>R||dh<GI||(dh>9.&&dot(g-F.cam.xz,F.F.xz)<-.25*dh*length(F.F.xz))){return o;}
+@vertex fn vs(@builtin(vertex_index) vi:u32,@builtin(instance_index) ii:u32)->G{var o:G;o.p=vec4f(0.,0.,-1.,1.);let cell=vec2i(floor(F.cam.xz/GS))+vec2i(i32(ii)%GN-GN/2,i32(ii)/GN-GN/2);let h=vec4f(h3(vec3i(cell,5)),h3(vec3i(cell,6)),h3(vec3i(cell,7)),h3(vec3i(cell,8)));let g=(vec2f(cell)+h.xy)*GS;let R=f32(GN)*GS*.5;let dh=distance(g,F.cam.xz);if(dh>R||dh<GI||cloth(g,.3).a>.2||(dh>9.&&dot(g-F.cam.xz,F.F.xz)<-.25*dh*length(F.F.xz))){return o;}
  let n2=nor(g,0.);let ny=sqrt(max(.02,1.-n2.x*n2.x-n2.y*n2.y));if(ny<.5){return o;}var q=vec3f(g.x,land(g,.3).x,g.y);if(q.y<F.misc.z+.4){return o;}let w=grassy(q,ny);if(h.z>w*1.15){return o;}
  let N=vec3f(n2.x,ny,n2.y);let d=distance(q,F.cam.xyz);q+=N*(bump4(q,ny).x+micro(q,ny).x*(1.-smoothstep(44.,72.,d)));
  let b=vi/9u;let v=array<vec2f,9>(vec2f(-1.,0.),vec2f(1.,0.),vec2f(-.72,.55),vec2f(-.72,.55),vec2f(1.,0.),vec2f(.72,.55),vec2f(-.72,.55),vec2f(.72,.55),vec2f(0.,1.))[vi%9u];

@@ -5,12 +5,12 @@ import {clamp,mix,sst,mm} from './math.js';
 import {pose} from './pose.js';import {bump} from './noise.js';import {archField} from './things.js';import {domeField} from './works.js';
 const STEP=1/480,G=9.81;
 // what the ground is made of. mu: friction, e: how much it throws back, drag: what sliding costs besides (1/s), roll: what turning over costs (1/s)
-export const GROUND={grass:{mu:.62,e:.12,drag:.62,roll:3.2},rock:{mu:.55,e:.26,drag:.22,roll:1.8},scree:{mu:.80,e:.12,drag:1.05,roll:3.6},sand:{mu:.72,e:.08,drag:.9,roll:3.6},snow:{mu:.15,e:.04,drag:.36,roll:3},water:{mu:.14,e:.16,drag:1.3,roll:2.2},house:{mu:.5,e:.2,drag:.3,roll:2},tree:{mu:.4,e:.15,drag:.3,roll:2},arch:{mu:.55,e:.25,drag:.2,roll:1.8},dome:{mu:.25,e:.2,drag:.1,roll:1.5}};
-export const groundAt=(L,x,y,z,ny)=>{const c=L.c;
+export const GROUND={deck:{mu:.55,e:.15,drag:.25,roll:2},grass:{mu:.62,e:.12,drag:.62,roll:3.2},rock:{mu:.55,e:.26,drag:.22,roll:1.8},scree:{mu:.80,e:.12,drag:1.05,roll:3.6},sand:{mu:.72,e:.08,drag:.9,roll:3.6},snow:{mu:.15,e:.04,drag:.36,roll:3},water:{mu:.14,e:.16,drag:1.3,roll:2.2},house:{mu:.5,e:.2,drag:.3,roll:2},tree:{mu:.4,e:.15,drag:.3,roll:2},arch:{mu:.55,e:.25,drag:.2,roll:1.8},dome:{mu:.25,e:.2,drag:.1,roll:1.5}};
+export const groundAt=(L,x,y,z,ny)=>{const c=L.c;if(L.raft&&L.afloat(x,z))return'deck';
   if(c.real){const i=clamp(z/6|0,0,1023)*1024+clamp(x/6|0,0,1023),veg=L.cover[i]/255,snow=L.cover[1048576+i]/255;return snow>.45&&ny>.45?'snow':ny<.64?'rock':veg>.38?'grass':'scree'}
   if(c.name==='rift')return ny<.62?'rock':'sand';if(y>(c.name==='fjord'?1400:2050)&&ny>.5)return'snow';return ny<.62?'rock':'grass'};
 // how far a point is from the walls and the roof of a house, and which way is out. o: where its six numbers begin
-const houseField=(L,o,px,py,pz)=>{const H=L.houses,x=px-H[o],z=pz-H[o+1],l=H[o+2]/2,w=H[o+3]/2,t=H[o+4],c=Math.cos(H[o+5]),s=Math.sin(H[o+5]),a=x*c+z*s,b=-x*s+z*c,y=py-L.h(H[o],H[o+1]),k=.38*t/w,m=1/Math.hypot(1,k);
+export const houseField=(L,o,px,py,pz)=>{const H=L.houses,x=px-H[o],z=pz-H[o+1],l=H[o+2]/2,w=H[o+3]/2,t=H[o+4],c=Math.cos(H[o+5]),s=Math.sin(H[o+5]),a=x*c+z*s,b=-x*s+z*c,y=py-L.h(H[o],H[o+1]),k=.38*t/w,m=1/Math.hypot(1,k);
   const da=Math.abs(a)-l,db=Math.abs(b)-w,dr=(y-t+k*Math.abs(b))*m,sa=a<0?-1:1,sb=b<0?-1:1;return dr>=da&&dr>=db?[dr,[-sb*k*m*s,m,sb*k*m*c]]:da>db?[da,[sa*c,0,sa*s]]:[db,[-sb*s,0,sb*c]]};
 // the nearest house, if there is one within reach
 export const houseAt=(L,p,reach=14)=>{const H=L.houses;let best=1e9,n=null;for(let o=0;o<H.length;o+=6){if(Math.abs(H[o]-p[0])>reach+12||Math.abs(H[o+1]-p[2])>reach+12)continue;const q=houseField(L,o,...p);if(q[0]<best){best=q[0];n=q[1]}}return{d:best,n}};
@@ -32,7 +32,7 @@ export class Doll{
     this.com=P.map(([a,b])=>a.map((x,i)=>(x+b[i])/2));this.im=P.map(q=>1/q[3]);this.iI=P.map(([a,b,r,m],i)=>1/(m*(Math.hypot(...a.map((x,k)=>x-b[k]))**2/12+r*r*.6)*(i>2?1.5:1)));this.cloth=P.map((_,i)=>i>2?.0052:.0026);
     for(const j of Q){j.a=j.at.map((x,i)=>x-this.com[j.p][i]);j.b=j.at.map((x,i)=>x-this.com[j.c][i])}
     this.T=T.map(([b,at,r])=>({b,r,a:at.map((x,i)=>x-this.com[b][i]),n:[0,1,0],d:9,o:[0,0,0],k:'grass',on:false,ln:0,pre:0,nn:[0,1,0]}));
-    const M=body.model([0,0,0]),B=pose(J,body.p);for(let k=0;k<n;k++){const m=mm(M,B[k]),c=this.com[k];for(let i=0;i<3;i++)this.X[k*3+i]=m[i]*c[0]+m[4+i]*c[1]+m[8+i]*c[2]+m[12+i]+p[i];this.Q.set(quat(m),k*4)}
+    const M=body.model([0,0,0]),B=pose(J,body.p);for(let k=0;k<n;k++){const m=body.now?body.now[k]:mm(M,B[k]),c=this.com[k];for(let i=0;i<3;i++)this.X[k*3+i]=m[i]*c[0]+m[4+i]*c[1]+m[8+i]*c[2]+m[12+i]+p[i];this.Q.set(quat(m),k*4)}
     for(let k=0;k<n;k++){const r=[0,1,2].map(i=>this.X[k*3+i]-p[i]);this.V.set([v[0]+w[1]*r[2]-w[2]*r[1],v[1]+w[2]*r[0]-w[0]*r[2],v[2]+w[0]*r[1]-w[1]*r[0]],k*3);this.W.set(w,k*3)}
     this.top=Math.max(65,Math.hypot(...v)+4);this.t=0;this.calm=0;this.rest=false;this.asleep=false;this.air=0;this.wet=0;this.hitT=-1;this.slideT=0;this.near=[];this.homes=[];this.nearT=-1;this.R=Array.from({length:n},()=>new Float64Array(9));this.pos=[0,0,0];this.vel=[...v];
     // the last step of the flight may have ended a little inside the rock: back the way he came until nothing is in there any more
@@ -42,7 +42,7 @@ export class Doll{
   about(){const L=this.L,x=this.X[3],y=this.X[4],z=this.X[5],v=Math.hypot(this.V[3],this.V[5]),r=4+v*.12;this.near.length=0;for(const o of L.around(x,z)){const T=L.trees;if(Math.abs(T[o]-x)<r&&Math.abs(T[o+2]-z)<r&&y<T[o+1]+18*T[o+3]+3)this.near.push(o)}
     this.homes.length=0;const H=L.houses;for(let o=0;o<H.length;o+=6)if(Math.abs(H[o]-x)<22+r&&Math.abs(H[o+1]-z)<22+r)this.homes.push(o);this.arch=L.arches.filter(a=>Math.hypot(a.p[0]-x,a.p[2]-z)<110);this.dome=L.domes.filter(a=>Math.hypot(a[0]-x,a[2]-z)<80);this.nearT=this.t+.08}
   // the ground under a point as a flat piece: how far off, which way is out. good for one step of the game
-  feel(q){const L=this.L,[x,y,z]=this.at(q.b,q.a),h=L.h(x,z);q.o=[x,y,z];if(y-h>9){q.d=9;q.n=[0,1,0]}else{const n=L.n(x,z);q.d=(y-h)*n[1]-bump(x,h,z,n[1],L.rough);q.n=n;q.k=groundAt(L,x,h,z,n[1])}
+  feel(q){const L=this.L,[x,y,z]=this.at(q.b,q.a),h=L.h(x,z);q.o=[x,y,z];if(y-h>9){q.d=9;q.n=[0,1,0]}else{const n=L.n(x,z);q.d=(y-h)*n[1]-(L.raft&&L.afloat(x,z)?0:bump(x,h,z,n[1],L.rough));q.n=n;q.k=groundAt(L,x,h,z,n[1])}
     for(const a of this.arch){const c=Math.cos(a.yaw),s=Math.sin(a.yaw),f=(x,y,z)=>{const dx=x-a.p[0],dz=z-a.p[2];return archField(dx*c+dz*s,y-a.p[1],-dx*s+dz*c,a.seed)},d=f(x,y,z);if(d<q.d){const e=.3,g=[f(x+e,y,z)-f(x-e,y,z),f(x,y+e,z)-f(x,y-e,z),f(x,y,z+e)-f(x,y,z-e)],l=Math.hypot(...g)||1;q.d=d;q.n=g.map(v=>v/l);q.k='arch'}}
     for(const a of this.dome){const[d,n]=domeField([x,y,z],a);if(d<q.d){q.d=d;q.n=n;q.k='dome'}}
     for(const o of this.homes){const[d,n]=houseField(L,o,x,y,z);if(d<q.d&&d>-3){q.d=d;q.n=n;q.k='house'}}}

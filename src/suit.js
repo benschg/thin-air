@@ -10,6 +10,15 @@ fn h1(p:vec2f)->f32{return fract(sin(dot(p,vec2f(12.9898,78.233)))*43758.547);}
 `;
 // the cloth moves. flap gives x: along its normal, y: up and down, both skins together. a: flutter, air in the suit. sl: how far the arm is pulled in, then the wing falls into folds that run out from the shoulder
 const MOVE=`
+// feet: in the net they are stretched as in flight. ft: how far each is pulled up, right and left, rad (rig.js). p: where the point lies in the net, v: the point (d 1) or a direction (d 0), k: what it is made of; only shoe and sole turn
+fn ankle(p:vec3f,v:vec3f,d:f32,k:f32,ft:vec2f)->vec3f{if(abs(abs(k-8.)-1.)>.3){return v;}let s:f32=select(-1.,1.,p.x>0.);let t:f32=select(ft.y,ft.x,p.x>0.);if(t==0.){return v;}let o:vec3f=vec3f(s*.355,.02,.95);let w:f32=t*smoothstep(-.05,.03,dot(p-o,vec3f(s*.281,.047,.959)));let a:vec3f=vec3f(.9597,0.,-.2808*s);let q:vec3f=v-o*d;let c:f32=cos(w);return o*d+q*c+cross(a,q)*sin(w)+a*dot(a,q)*(1.-c);}
+// under the parachute he has opened the zips along his arms: the arm wings hang down from the armpits, in folds, and follow the body and no longer the hands. freed: which part of the cloth that is, unzipped: the gap between it and the sleeve, drape: where it hangs then, dropN: which way it faces there
+fn side_(z:f32)->f32{return mix(.17,.107+.309*z,smoothstep(.0,.2,z));}
+fn aft(p:vec3f)->f32{return (p.z+.455-(abs(p.x)-.185)*.4)*.928;}
+fn freed(p:vec3f)->f32{return smoothstep(.065,.11,aft(p))*smoothstep(.24,.33,abs(p.x))*smoothstep(0.,.05,abs(p.x)-side_(p.z));}
+fn unzipped(p:vec3f)->bool{let a:f32=aft(p);return a>.068&&a<.106&&abs(p.x)>.31;}
+fn drape(p:vec3f,t:f32)->vec3f{let q:f32=abs(p.x);let b:f32=side_(p.z);let d:f32=max(0.,q-b);let e:f32=smoothstep(0.,.12,d);return vec3f(sign(p.x)*(min(q,b)+d*.27+.02*e*sin(p.z*9.+t*3.1)*(.3+d)),p.y*.7+e*(.045*sin(d*38.+p.z*3.)*(1.-.4*d)+.05*d+.016*sin(t*4.3+p.z*7.-d*8.)),p.z+.30*d*d+.10*d);}
+fn dropN(p:vec3f,n:vec3f)->vec3f{let d:f32=max(0.,abs(p.x)-side_(p.z));return normalize(vec3f(-sign(p.x)*1.7*cos(d*38.+p.z*3.)*smoothstep(0.,.12,d),.42,-.05)*sign(n.y+1e-4));}
 fn wide_(p:vec3f,ka:f32,kl:f32)->vec3f{let q:f32=abs(p.x);let bs:f32=mix(.17,.107+.309*p.z,smoothstep(.0,.2,p.z));let d:f32=max(0.,q-bs);let s:f32=smoothstep(-.12,.55,p.z);let b:f32=smoothstep(-.12,.35,p.z)*(1.-smoothstep(.62,.92,p.z));let k:f32=max(.06,1.+min(ka,0.)*s+max(ka,0.)*b);let ty:f32=mix(1.,k,step(ka,0.)*smoothstep(0.,.04,d));
  let lw:f32=smoothstep(.55,1.03,p.z)*(1.-smoothstep(.55,.95,q/max(.062+.309*p.z,.05)));return vec3f(sign(p.x)*(q-d+d*k),mix(p.y,.012+(p.y-.012)*ty,smoothstep(0.,.04,d)),p.z+kl*lw);}
 fn flap(p:vec3f,f:vec4f,a:vec4f,sl:f32,t:f32)->vec2f{let q:f32=abs(p.x);let e:f32=(1.-f.z)*(1.-f.z);let lo:f32=1.-a.y;let cx:f32=q-.13;let cz:f32=p.z+.50;let rr:f32=sqrt(cx*cx+cz*cz);let ph:f32=atan2(cx,cz);
@@ -108,14 +117,16 @@ struct V{@builtin(position) p:vec4f,@location(0) rel:vec3f,@location(1) n:vec3f,
 fn slack(i:I)->f32{let w=&W[i.i];let b=select(7u,3u,i.p.x>0.);return smoothstep(.05,.55,1.-dot((*w).b[b][0].xyz,(*w).b[1][0].xyz));}
 fn bones(i:I)->mat4x4f{let w=&W[i.i];return (*w).b[i.b.x]*i.w.x+(*w).b[i.b.y]*i.w.y+(*w).b[i.b.z]*i.w.z+(*w).b[i.b.w]*i.w.w;}
 fn bonesO(i:I)->mat4x4f{let w=&W[i.i];return (*w).o[i.b.x]*i.w.x+(*w).o[i.b.y]*i.w.y+(*w).o[i.b.z]*i.w.z+(*w).o[i.b.w]*i.w.w;}
-fn cut(i:I,p:vec3f)->vec3f{let a=W[i.i].d[7].w;let l=W[i.i].d[8].w;if(a==0.&&l==0.){return p;}return mix(p,wide_(p,a,l),min(1.,i.f.x*3.));}
+fn trunk(i:I)->mat4x4f{let g=smoothstep(-.32,.10,i.p.z);let w=&W[i.i];return (*w).b[1]*(1.-g)+(*w).b[0]*g;}
+fn trunkO(i:I)->mat4x4f{let g=smoothstep(-.32,.10,i.p.z);let w=&W[i.i];return (*w).o[1]*(1.-g)+(*w).o[0]*g;}
+fn cut(i:I,p:vec3f)->vec3f{let a=W[i.i].d[7].w;let l=W[i.i].d[8].w-.15*W[i.i].c.x;if(a==0.&&l==0.){return p;}return mix(p,wide_(p,a,l),min(1.,i.f.x*3.));}
 @vertex fn vs(i:I)->V{let w=W[i.i].a;var n=normalize(i.n.xyz);var p=i.p;var po=i.p;if(i.f.x>.004){let sl=slack(i);let d=flap(p,i.f,w,sl,w.w);let u=flap(p+vec3f(.012,0.,0.),i.f,w,sl,w.w)-d;let v=flap(p+vec3f(0.,0.,.012),i.f,w,sl,w.w)-d;let d1=flap(p,i.f,w,sl,w.w-F.dcam.w);p=cut(i,p);po=p+n*d1.x+vec3f(0.,d1.y,0.);p+=n*d.x+vec3f(0.,d.y,0.);n=normalize(n-vec3f(u.x+u.y*n.y,0.,v.x+v.y*n.y)/.012);}
- let m=bones(i);var o:V;o.rel=(m*vec4f(p,1.)).xyz;o.p=F.vp*vec4f(o.rel,1.);o.cp=F.vpN*vec4f(o.rel,1.);o.pp=F.vpP*vec4f((bonesO(i)*vec4f(po,1.)).xyz,1.);o.n=(m*vec4f(n,0.)).xyz;o.X=(m*vec4f(1.,0.,0.,0.)).xyz;o.Z=(m*vec4f(0.,0.,1.,0.)).xyz;o.r=i.p;o.n0=i.n.xyz;o.f=i.f;o.s=w.x;o.k=vec2u(u32(round(i.n.w*127.996)),i.i);return o;}
+ let fk=i.n.w*127.996;let ft=W[i.i].c.yz;p=ankle(i.p,p,1.,fk,ft);po=ankle(i.p,po,1.,fk,ft);n=ankle(i.p,n,0.,fk,ft);var m=bones(i);var o:V;o.rel=(m*vec4f(p,1.)).xyz;var ro=(bonesO(i)*vec4f(po,1.)).xyz;o.n=(m*vec4f(n,0.)).xyz;let fr=W[i.i].c.x*freed(i.p)*step(fk,.5);if(fr>0.){let q=drape(p,w.w);let T=trunk(i);o.rel=mix(o.rel,(T*vec4f(q,1.)).xyz,fr);ro=mix(ro,(trunkO(i)*vec4f(drape(po,w.w-F.dcam.w),1.)).xyz,fr);o.n=mix(o.n,(T*vec4f(dropN(p,n),0.)).xyz,fr);m=m*(1.-fr)+T*fr;}o.p=F.vp*vec4f(o.rel,1.);o.cp=F.vpN*vec4f(o.rel,1.);o.pp=F.vpP*vec4f(ro,1.);o.X=(m*vec4f(1.,0.,0.,0.)).xyz;o.Z=(m*vec4f(0.,0.,1.,0.)).xyz;o.r=i.p;o.n0=i.n.xyz;o.f=i.f;o.s=w.x;o.k=vec2u(u32(round(i.n.w*127.996)),i.i);return o;}
 override LI:u32=0;
 fn lightOf()->mat4x4f{if(LI==0u){return F.la;}if(LI==1u){return F.lb;}return F.lp;}
-@vertex fn vsS(i:I)->@builtin(position) vec4f{let w=W[i.i].a;var p=i.p;if(i.f.x>.004){let d=flap(p,i.f,w,slack(i),w.w);p=cut(i,p)+normalize(i.n.xyz)*d.x+vec3f(0.,d.y,0.);}return lightOf()*vec4f((bones(i)*vec4f(p,1.)).xyz,1.);}
+@vertex fn vsS(i:I)->@builtin(position) vec4f{let w=W[i.i].a;var p=i.p;if(i.f.x>.004){let d=flap(p,i.f,w,slack(i),w.w);p=cut(i,p)+normalize(i.n.xyz)*d.x+vec3f(0.,d.y,0.);}p=ankle(i.p,p,1.,i.n.w*127.996,W[i.i].c.yz);var q=(bones(i)*vec4f(p,1.)).xyz;let fr=W[i.i].c.x*freed(i.p)*step(i.n.w*127.996,.5);if(fr>0.){q=mix(q,(trunk(i)*vec4f(drape(p,w.w),1.)).xyz,fr);}return lightOf()*vec4f(q,1.);}
 fn self_(rel:vec3f,n:vec3f,px:vec2f)->f32{let a=(F.lp*vec4f(rel+n*.007,1.)).xyz;if(max(abs(a.x),abs(a.y))>.99){return 1.;}var s=0.;let j=ign(px)*6.2832;for(var i=0;i<12;i++){let q=j+f32(i)*2.4;let o=vec2f(cos(q),sin(q))*sqrt((f32(i)+.5)/12.)*2.6/2048.;s+=textureSampleCompareLevel(tSh,sC,a.xy*vec2f(.5,-.5)+.5+o,2,a.z-.0014);}return s/12.;}
-@fragment fn fs(i:V)->Out{D=W[i.k.y].d;let p=i.rel+F.cam.xyz;let v=normalize(-i.rel);let X=normalize(i.X);let Z=normalize(i.Z);let Y=cross(Z,X);let ng=normalize(i.n);let r=i.r;let k=i32(i.k.x);let w=max(max(length(dpdx(r)),length(dpdy(r))),1e-5);let n0=normalize(i.n0);var m:M;if(k==0){m=cloth(r,n0,i.f,w);m.g*=1.+i.s*.25;}else{m=gear(k,r,n0,w);}
+@fragment fn fs(i:V)->Out{if(W[i.k.y].c.x>.5&&i.k.x==0u&&unzipped(i.r)){discard;}D=W[i.k.y].d;let p=i.rel+F.cam.xyz;let v=normalize(-i.rel);let X=normalize(i.X);let Z=normalize(i.Z);let Y=cross(Z,X);let ng=normalize(i.n);let r=i.r;let k=i32(i.k.x);let w=max(max(length(dpdx(r)),length(dpdy(r))),1e-5);let n0=normalize(i.n0);var m:M;if(k==0){m=cloth(r,n0,i.f,w);m.g*=1.+i.s*.25;}else{m=gear(k,r,n0,w);}
  let g=X*m.g.x+Y*m.g.y+Z*m.g.z;var n=normalize(ng-(g-ng*dot(g,ng)));if(dot(n,v)<.02){n=normalize(n+v*(.02-dot(n,v)));}let ao=i.f.y;let alb=m.alb;
  let Es=sunC(p.y);let sl=shLand(p);let ss=self_(i.rel,ng,i.p.xy);let sh=sl*ss;let nl=max(dot(n,F.sun.xyz),0.);let am=ambient(n)*mix(vec3f(ao),vec3f(1.),alb*ao*.6);let di=1.-m.met;
  var L=alb*di*(Es*sh*nl/PI+am);
@@ -129,22 +140,25 @@ fn self_(rel:vec3f,n:vec3f,px:vec2f)->f32{let a=(F.lp*vec4f(rel+n*.007,1.)).xyz;
 // ---------- for the headset: WebGL2. on its own it leaves out the finest things
 const GL=toGLSL(BASE+LOOK_),SEL=`#define select(a,b,c) ((c)?(b):(a))
 `;
-export const SKIN_GLSL=SEL+`layout(location=0) in vec3 p;layout(location=1) in vec4 n;layout(location=2) in vec4 w;layout(location=3) in uvec4 bi;layout(location=4) in vec4 f;uniform mat4 B[11];uniform vec4 a,D[10];${toGLSL(MOVE)}
+export const SKIN_GLSL=SEL+`layout(location=0) in vec3 p;layout(location=1) in vec4 n;layout(location=2) in vec4 w;layout(location=3) in uvec4 bi;layout(location=4) in vec4 f;uniform mat4 B[11];uniform vec4 a,D[10];uniform vec2 ft;uniform float loose;${toGLSL(MOVE)}
 mat4 bone(){return B[bi.x]*w.x+B[bi.y]*w.y+B[bi.z]*w.z+B[bi.w]*w.w;}
-vec3 cut(vec3 q){return D[7].w==0.&&D[8].w==0.?q:mix(q,wide_(q,D[7].w,D[8].w),min(1.,f.x*3.));}
-vec3 moved(){if(f.x<.004)return p;vec2 d=flap(p,f,a,smoothstep(.05,.55,1.-dot(B[p.x>0.?3:7][0].xyz,B[1][0].xyz)),a.w);return cut(p)+normalize(n.xyz)*d.x+vec3(0.,d.y,0.);}
+vec3 cut(vec3 q){float l=D[8].w-.15*loose;return D[7].w==0.&&l==0.?q:mix(q,wide_(q,D[7].w,l),min(1.,f.x*3.));}
+vec3 moved(){if(f.x<.004)return ankle(p,p,1.,n.w*127.996,ft);vec2 d=flap(p,f,a,smoothstep(.05,.55,1.-dot(B[p.x>0.?3:7][0].xyz,B[1][0].xyz)),a.w);return cut(p)+normalize(n.xyz)*d.x+vec3(0.,d.y,0.);}
+mat4 trunk(){float g=smoothstep(-.32,.10,p.z);return B[1]*(1.-g)+B[0]*g;}
+float wing(){return loose>0.&&n.w*127.996<.5?loose*freed(p):0.;}
+vec3 whole(mat4 m,vec3 q){vec3 c=(m*vec4(q,1.)).xyz;float k=wing();return k>0.?mix(c,(trunk()*vec4(drape(q,a.w),1.)).xyz,k):c;}
 `;
-export const SUIT_VS=`out vec3 rel,N,r,n0,X_,Z_;out vec4 fl;flat out int k;out float sh;uniform float inside;void main(){mat4 m=bone();vec3 q=moved(),nn=normalize(n.xyz);if(inside>.5&&abs(p.x)<.2&&p.z<-.50){/* the head is left out: what was round it lies flat on the shoulders and is closed in the middle */if(n.w*127.996<.5){q.xy=mix(vec2(0.,.055),q.xy,smoothstep(-.665,-.60,q.z));nn=normalize(mix(vec3(0.,0.,-1.),nn,smoothstep(-.60,-.50,q.z)));}if(q.z<-.522)q.z=-.522+(q.z+.522)*(n.w*127.996<.5?.1:.16);m=B[1];}
+export const SUIT_VS=`out vec3 rel,N,r,n0,X_,Z_;out vec4 fl;flat out int k;out float sh;uniform float inside;void main(){mat4 m=bone();vec3 q=moved(),nn=ankle(p,normalize(n.xyz),0.,n.w*127.996,ft);if(inside>.5&&abs(p.x)<.2&&p.z<-.50){/* the head is left out: what was round it lies flat on the shoulders and is closed in the middle */if(n.w*127.996<.5){q.xy=mix(vec2(0.,.055),q.xy,smoothstep(-.665,-.60,q.z));nn=normalize(mix(vec3(0.,0.,-1.),nn,smoothstep(-.60,-.50,q.z)));}if(q.z<-.522)q.z=-.522+(q.z+.522)*(n.w*127.996<.5?.1:.16);m=B[1];}
 #if LITE==0
  if(f.x>.004){float sl=smoothstep(.05,.55,1.-dot(B[p.x>0.?3:7][0].xyz,B[1][0].xyz));vec2 d=flap(p,f,a,sl,a.w),u=flap(p+vec3(.012,0.,0.),f,a,sl,a.w)-d,v=flap(p+vec3(0.,0.,.012),f,a,sl,a.w)-d;nn=normalize(nn-vec3(u.x+u.y*nn.y,0.,v.x+v.y*nn.y)/.012);}
 #endif
- rel=(m*vec4(q,1.)).xyz;N=(m*vec4(nn,0.)).xyz;X_=(m*vec4(1.,0.,0.,0.)).xyz;Z_=(m*vec4(0.,0.,1.,0.)).xyz;r=p;n0=n.xyz;fl=f;k=int(n.w*127.996+.5);sh=SUN_AT(rel);gl_Position=vp*vec4(rel,1.);if(inside>.5&&(k==3||k==4||k==5||k==11))gl_Position=vec4(0.,0.,-2.,1.);}`;
+ rel=whole(m,q);{float k=wing();if(k>0.){mat4 T=trunk();nn=mix(nn,dropN(q,nn),k);m=m*(1.-k)+T*k;}}N=(m*vec4(nn,0.)).xyz;X_=(m*vec4(1.,0.,0.,0.)).xyz;Z_=(m*vec4(0.,0.,1.,0.)).xyz;r=p;n0=n.xyz;fl=f;k=int(n.w*127.996+.5);sh=SUN_AT(rel);gl_Position=vp*vec4(rel,1.);if(inside>.5&&(k==3||k==4||k==5||k==11))gl_Position=vec4(0.,0.,-2.,1.);}`;
 // light: an own little world for the wardrobe, or that of the headset
-export const SUIT_FS=`in vec3 rel,N,r,n0,X_,Z_;in vec4 fl;flat in int k;in float sh;out vec4 o;uniform vec4 D[10];
+export const SUIT_FS=`in vec3 rel,N,r,n0,X_,Z_;in vec4 fl;flat in int k;in float sh;out vec4 o;uniform vec4 D[10];uniform float loose;
 #define FINE_ (LITE==0)
 ${SEL}${GL}
 float ggx_(vec3 n,vec3 v,vec3 l,float r,float f0){vec3 h=normalize(v+l);float a=r*r,nh=sat(dot(n,h)),d=nh*nh*(a*a-1.)+1.,nl=sat(dot(n,l)),nv=abs(dot(n,v))+1e-4,k=(r+1.)*(r+1.)/8.,g=1./((nv*(1.-k)+k)*(nl*(1.-k)+k)*4.);return a*a/(PI*d*d)*g*(f0+(1.-f0)*pow(1.-sat(dot(h,v)),5.))*nl;}
-void main(){vec3 v=normalize(-rel),ng=normalize(N),X=normalize(X_),Z=normalize(Z_),Y=cross(Z,X);float w=max(max(length(dFdx(r)),length(dFdy(r))),1e-5);M m;if(k==0)m=cloth(r,normalize(n0),fl,w);else m=gear(k,r,normalize(n0),w);
+void main(){if(loose>.5&&k==0&&abs(r.x)>.31){float a=(r.z+.455-(abs(r.x)-.185)*.4)*.928;if(a>.068&&a<.106)discard;}vec3 v=normalize(-rel),ng=normalize(N),X=normalize(X_),Z=normalize(Z_),Y=cross(Z,X);float w=max(max(length(dFdx(r)),length(dFdy(r))),1e-5);M m;if(k==0)m=cloth(r,normalize(n0),fl,w);else m=gear(k,r,normalize(n0),w);
  vec3 g=X*m.g.x+Y*m.g.y+Z*m.g.z,n=normalize(ng-(g-ng*dot(g,ng)));if(dot(n,v)<.02)n=normalize(n+v*(.02-dot(n,v)));float ao=fl.y,s=sh*smoothstep(.0,.35,ao);vec3 alb=m.alb,Es=sunC(rel.y+cam.y);float nl=max(dot(n,sun.xyz),0.);
  vec3 L=alb*(1.-m.met)*(Es*s*nl/PI+ambient(n)*mix(vec3(ao),vec3(1.),alb*ao*.6));
  if(m.thin>0.)L+=pow(alb,vec3(.78))*Es*sh*m.thin*max(-dot(ng,sun.xyz),0.)*.105*(1.+2.2*pow(sat(dot(-v,sun.xyz)),4.));

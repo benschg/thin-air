@@ -46,7 +46,7 @@ export const chosen=()=>{const s=suit(demo()&&tab('suit')||best('suit'));return 
 export const next=s=>SUITS[(SUITS.indexOf(s)+1)%SUITS.length];
 // ---------- during the flight: the numbers the goals ask for
 export const blank=()=>({v:0,x:1,sink:9});
-export const watch=r=>{const o=r.seen,v=r.me.speed;if(r.phase==='fly'&&r.t>2){o.v=Math.max(o.v,v*3.6);o.x=Math.max(o.x,r.x)}else if(r.phase==='canopy'){if(!r.landed)o.sink=-r.me.v[1];else if(!o.down){o.down=1;if(o.sink<2.6&&!r.demo){const p=progress();p.soft++;keep('progress',p)}}}};
+export const watch=r=>{const o=r.seen,v=r.me.speed;if(r.phase==='fly'&&r.t>2){o.v=Math.max(o.v,v*3.6);o.x=Math.max(o.x,r.x)}else if(r.phase==='canopy'){if(r.touch&&!o.down){o.down=1;o.sink=r.touch.sink;if(/stand|run/.test(r.touch.how)&&!r.demo){const p=progress();p.soft++;keep('progress',p)}}}};
 // after it: write down what counts, and tell which suits are new. in the demo nothing counts
 export const news=(r,land)=>{if(r.demo)return[['Demo','this flight does not count']];const p=progress(),c=land.c.name,o=r.seen;p.v=Math.max(p.v,o.v);p.x=Math.max(p.x,o.x);p.low=Math.max(p.low,num(r.skimmed));p.arch=Math.max(p.arch,num(r.archN));
   if(r.phase!=='crash'&&r.done!==null){p.flights++;p.done[c]=1;if(r.mateDone===null||r.done<r.mateDone)p.beat[c]=1;if(r.byHand)p.pull=Math.min(p.pull,num(r.pullAt,999));if(!r.hits&&r.closest<3)p.clean++}

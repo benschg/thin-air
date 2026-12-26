@@ -24,32 +24,33 @@ export const COURSES=[
   finish:11.3,rock:[.72,.76,.82],arches:[8.5]},
 ];
 // The lines of each place. the first one is the place's own (assets/<place>/path.json), every other has a name in the file system too (id: path_<id>.json, build/lines/<place>_<id>.json)
-// level: 1 easy, 2 needs practice, 3 hard. gold: points it takes for the gold medal, on top of being faster than the rival (records.js). rec: under which name the record of a first line is kept, where that is not the place's own length, drop, time and the tightest place are not written here, they are worked out from the line itself (study.js)
+// level: 1 easy, 2 needs practice, 3 hard. gold: points it takes for the gold medal, on top of being faster than the rival (records.js). rec: under which name the record of a first line is kept, where that is not the place's own.
+// spot: [x, z] the middle of the landing place, on open and level ground. with a third number it is a raft on the water, because there is no such ground within reach. length, drop, time and the tightest place are not written here, they are worked out from the line itself (study.js)
 export const LINES={
- churfirsten:[{id:'',rec:'crack',name:'The Crack',say:'Off the Hinterrugg, over the terraces, into the gorge and out through the gate in the wall',level:3,gold:2800},
-  {id:'rim',name:'Along the rim',say:'The same jump, but beside the gorge: a look down into it, then off the edge of the wall',level:1,gold:2400},
-  {id:'walls',name:'Under the walls',say:'Under the walls of the seven peaks, out over the Walensee',level:2,gold:4000}],
- eiger:[{id:'',name:'North face',say:'Across the great wall, then through the woods to Grindelwald',level:3,gold:10000},
-  {id:'west',name:'West flank',say:'Off the shoulder, over the rock steps and out over the meadows',level:3,gold:6000},
-  {id:'east',name:'Eastern gully',say:'Into a wide gully of its own and straight down to the valley',level:1,gold:4000}],
- lauterbrunnen:[{id:'',name:'Schwarzmönch',say:'Along the dark wall and out into the valley of waterfalls',level:3,gold:4000},
-  {id:'gorge',name:'The gorge',say:'From high up under the glaciers, down where the water goes',level:2,gold:5000},
-  {id:'wall',name:'West wall',say:'Short and fast, off the other side of the valley and along its great wall',level:2,gold:2500}],
- matterhorn:[{id:'',name:'From the top',say:'Off the summit at sunrise, over the glaciers at its foot',level:3,gold:9000},
-  {id:'east',name:'East face',say:'Down the side that has the first sun, to the ice below',level:2,gold:4000},
-  {id:'north',name:'North side',say:'Over the northern glacier and down its last cliffs',level:1,gold:8000}],
- everest:[{id:'',name:'Khumbu Icefall',say:'Off the west shoulder, low over the broken ice',level:2,gold:4000},
-  {id:'lhola',name:'West shoulder',say:'Down the open flank towards Base Camp',level:1,gold:2800},
-  {id:'nuptse',name:'Nuptse',say:'Off the neighbour in the south, along its ribs to the glacier',level:3,gold:4000}],
- maunakea:[{id:'',name:'Between the domes',say:'Over the summit, low between the telescopes',level:1,gold:3000},
-  {id:'south',name:'Southern cones',say:'High and wide past the summit, with the craters below you',level:1,gold:800}],
- ridge:[{id:'',name:'Down the snow',say:'Off the summit, down the snow, into the larches',level:3,gold:14000},
-  {id:'south',name:'The lower shoulder',say:'Off a shoulder in the south, close over its ribs to the foot of the mountain',level:3,gold:3200}],
- rift:[{id:'',name:'Through the arches',say:'A slot canyon, two arches, no room to spare',level:3,gold:36000},
-  {id:'north',name:'Off the plateau',say:'Out of the canyon for once: over the edge of the plateau and along its spurs to the plain',level:3,gold:3000}],
- fjord:[{id:'',name:'The long dive',say:'Sea cliffs, cold air, one long dive to the water',level:3,gold:18000},
-  {id:'east',name:'To the flat shore',say:'Off the hills in the east and down the open slopes to the shore',level:2,gold:2900}],
+ churfirsten:[{id:'',rec:'crack',name:'The Crack',say:'Off the Hinterrugg, over the terraces, into the gorge and out through the gate in the wall',level:3,gold:6400,spot:[5892,4172]},
+  {id:'rim',name:'Along the rim',say:'The same jump, but beside the gorge: a look down into it, then off the edge of the wall',level:1,gold:6000,spot:[5892,4172]},
+  {id:'walls',name:'Under the walls',say:'Under the walls of the seven peaks, out over the Walensee',level:2,gold:8200,spot:[3523,4696,1]}],
+ eiger:[{id:'',name:'North face',say:'Across the great wall, then through the woods to Grindelwald',level:3,gold:9600,spot:[4600,1455]},
+  {id:'west',name:'West flank',say:'Off the shoulder, over the rock steps and out over the meadows',level:3,gold:7800,spot:[2766,3238]},
+  {id:'east',name:'Eastern gully',say:'Into a wide gully of its own and straight down to the valley',level:1,gold:7900,spot:[5582,1314]}],
+ lauterbrunnen:[{id:'',name:'Schwarzmönch',say:'Along the dark wall and out into the valley of waterfalls',level:3,gold:7200,spot:[3300,2840]},
+  {id:'gorge',name:'The gorge',say:'From high up under the glaciers, down where the water goes',level:2,gold:7200,spot:[3009,4192]},
+  {id:'wall',name:'West wall',say:'Short and fast, off the other side of the valley and along its great wall',level:2,gold:4800,spot:[2412,5374]}],
+ matterhorn:[{id:'',name:'From the top',say:'Off the summit at sunrise, over the glaciers at its foot',level:3,gold:10500,spot:[872,2512]},
+  {id:'east',name:'East face',say:'Down the side that has the first sun, to the ice below',level:2,gold:7700,spot:[2784,4948]},
+  {id:'north',name:'North side',say:'Over the northern glacier and down its last cliffs',level:1,gold:8500,spot:[872,2512]}],
+ everest:[{id:'',name:'Khumbu Icefall',say:'Off the west shoulder, low over the broken ice',level:2,gold:7600,spot:[2123,2620]},
+  {id:'lhola',name:'West shoulder',say:'Down the open flank towards Base Camp',level:1,gold:7000,spot:[2174,2504]},
+  {id:'nuptse',name:'Nuptse',say:'Off the neighbour in the south, along its ribs to the glacier',level:3,gold:7000,spot:[613,4980]}],
+ maunakea:[{id:'',name:'Between the domes',say:'Over the summit, low between the telescopes',level:1,gold:7800,spot:[2368,2242]},
+  {id:'south',name:'Southern cones',say:'High and wide past the summit, with the craters below you',level:1,gold:4700,spot:[2036,3834]}],
+ ridge:[{id:'',name:'Down the snow',say:'Off the summit, down the snow, into the larches',level:3,gold:9000,spot:[1612,4408]},
+  {id:'south',name:'The lower shoulder',say:'Off a shoulder in the south, close over its ribs to the foot of the mountain',level:3,gold:5800,spot:[2818,4720]}],
+ rift:[{id:'',name:'Through the arches',say:'A slot canyon, two arches, no room to spare',level:3,gold:35000,spot:[4388,3988]},
+  {id:'north',name:'Off the plateau',say:'Out of the canyon for once: over the edge of the plateau and along its spurs to the plain',level:3,gold:5200,spot:[4334,2874]}],
+ fjord:[{id:'',name:'The long dive',say:'Sea cliffs, cold air, one long dive to the water',level:3,gold:18000,spot:[1725,1865,1]},
+  {id:'east',name:'To the flat shore',say:'Off the hills in the east and down the open slopes to the shore',level:2,gold:6300,spot:[4130,440,1]}],
 };
 export const linesOf=c=>LINES[c.name]||[{id:'',name:c.title,say:c.say,level:2}];
 // what a flight has to know about its line: what all lines of the place share, and what is its own. rock arches stand where the first line put them
-export const wayOf=(c,l,base,own)=>l.id?{...base,...own,id:l.id,name:l.name,first:base.line}:{...base,id:'',name:l.name};
+export const wayOf=(c,l,base,own)=>({...base,...(l.id?{...own,first:base.line}:{}),id:l.id,name:l.name,level:l.level,spot:l.spot});
