@@ -47,7 +47,8 @@ const bytes = async (n, priority = 'auto') => {
   for (let t = 1; ; t++) {
     let mine = 0;
     try {
-      const r = await fetch('assets/' + n, { priority, signal: cut?.signal });
+      // no-cache: what is there already is used, but only after asking whether it is still the same
+      const r = await fetch('assets/' + n, { priority, signal: cut?.signal, cache: 'no-cache' });
       if (!r.ok) throw new Error(r.status);
       const all = +r.headers.get('content-length') || 0;
       const R = r.body.getReader(),

@@ -6,6 +6,7 @@ import { SKIN_GLSL, SUIT_VS, SUIT_FS } from './suit.js';
 import { STRIDE, levels, level, extras } from './pilot.js';
 import { pose, FLAT } from './pose.js';
 import { clamp, damp, add, mul, sub, nrm, cross, viewProj } from './math.js';
+import { picture } from './courses.js';
 import { best } from './records.js';
 import { el } from './dom.js';
 import { program } from './program.js';
@@ -357,7 +358,7 @@ export const wardrobe = (button, files, after = () => {}) => {
     addEventListener('keydown', keys, true);
     START.inert = true;
     const n = /^[a-z]+/.exec(best('line') || '')?.[0] || 'churfirsten',
-      v = START.querySelector('#s_view img.on')?.src || `assets/start_${n}.webp`;
+      v = START.querySelector('#s_view img.on')?.src || `assets/${picture(n)}`;
     $('pic').style.backgroundImage = `url("${v}")`;
     W.hidden = false;
     write();

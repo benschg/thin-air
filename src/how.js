@@ -4,6 +4,7 @@
 import { sculpt, Figure, close } from './figure.js';
 import { MOVES } from './moves.js';
 import { clamp, damp, sst, viewProj, nrm, cross, sub, mul, add, basis } from './math.js';
+import { picture } from './courses.js';
 import { best } from './records.js';
 import { el } from './dom.js';
 const GROUPS = [
@@ -126,7 +127,7 @@ class How {
     this.behind = [...document.querySelectorAll('#start,#plan')];
     for (const e of this.behind) e.inert = true;
     const n = /^[a-z]+/.exec(best('line') || '')?.[0] || 'churfirsten';
-    this.q.pic.style.backgroundImage = `url("${document.querySelector('#s_view img.on')?.src || `assets/start_${n}.webp`}")`;
+    this.q.pic.style.backgroundImage = `url("${document.querySelector('#s_view img.on')?.src || `assets/${picture(n)}`}")`;
     this.W.offsetWidth;
     this.W.classList.add('on');
     this.set(this.id || ALL[0]);

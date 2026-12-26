@@ -2,6 +2,7 @@
 // it as far as the loading has got, Juno a little ahead. The signs are painted once each and then only moved, so it costs next
 // to nothing and the head stays free
 import { clamp, damp, mix, add, sub, mul, basis } from './math.js';
+import { picture } from './courses.js';
 import { best, keep } from './records.js';
 import { even, FLYER, LEAD } from './curtain.js';
 const W = 1280,
@@ -63,7 +64,7 @@ export class Room {
     this.tips = TIPS(c.rival);
     this.left = 0;
     this.pic.a = this.earth.a = this.flown.a = this.you.a = this.juno.a = 0;
-    const [q, m] = await Promise.all([info, img(`start_${c.name}.webp`).catch(() => null)]);
+    const [q, m] = await Promise.all([info, img(picture(c.name)).catch(() => null)]);
     if (this.my !== my) return;
     const n = Math.floor(q.finish / q.ds),
       Y = Array.from({ length: n + 1 }, (_, i) => q.line[i * 4 + 1]),

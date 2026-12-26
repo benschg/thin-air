@@ -34,8 +34,8 @@ let kept;
 export const full = () =>
   (kept ??= (async () => {
     const at = f => new URL('../assets/' + f, import.meta.url),
-      r = await fetch(at('pilot.bin')),
-      j = await (await fetch(at('pilot.json'))).json();
+      r = await fetch(at('pilot.bin'), { cache: 'no-cache' }),
+      j = await (await fetch(at('pilot.json'), { cache: 'no-cache' })).json();
     if (!r.ok) throw new Error('pilot.bin');
     return {
       data: new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),

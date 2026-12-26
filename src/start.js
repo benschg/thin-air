@@ -1,6 +1,6 @@
 // The start screen: every mountain with its first line drawn from the side, all to one scale, over a picture of the one that is
 // lit.
-import { COURSES, linesOf } from './courses.js';
+import { COURSES, linesOf, picture } from './courses.js';
 import { best, keep, record, medals, coins } from './records.js';
 import { tag, chosen } from './suits.js';
 import { $ } from './dom.js';
@@ -83,7 +83,7 @@ export class Start {
     return (v.there ??= new Promise(ok => {
       v.onload = v.onerror = ok;
       v.fetchPriority = priority;
-      v.src = `assets/start_${COURSES[i].name}.webp`;
+      v.src = `assets/${picture(COURSES[i].name)}`;
     }));
   }
   async others() {

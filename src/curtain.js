@@ -3,6 +3,7 @@
 // everything that moves is moved by transform and opacity alone. the browser does that by itself, so it stays smooth while the
 // page is busy with the mountain
 import { clamp, mix, rng } from './math.js';
+import { picture } from './courses.js';
 import { best, keep } from './records.js';
 import { $, el } from './dom.js';
 const NS = 'http://www.w3.org/2000/svg',
@@ -138,7 +139,7 @@ export class Curtain {
       f.height = m.height;
       for (const x of [0, m.width]) f.getContext('2d').drawImage(m, x, 0);
     }
-    pic.src = `assets/start_${c.name}.webp`;
+    pic.src = `assets/${picture(c.name)}`;
     pic.alt = '';
     view.append(pic);
     name.append(facts);

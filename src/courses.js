@@ -405,6 +405,8 @@ const LINES = {
     },
   ],
 };
+// the picture of a place. the number goes up when the pictures are taken anew: so nobody is shown the old ones
+export const picture = name => `start_${name}.webp?2`;
 export const linesOf = c => LINES[c.name] || [{ id: '', name: c.title, say: c.say, level: 2 }];
 // what a flight has to know about its line: what all lines of the place share, and what is its own. rock arches stand where the
 // first line put them

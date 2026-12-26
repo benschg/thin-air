@@ -1,6 +1,6 @@
 // Before the jump: the mountain as a model on the table, every line down it as a rope, and the one that is chosen drawn from the
 // side.
-import { FINE, CELL, DS, linesOf } from './courses.js';
+import { FINE, CELL, DS, linesOf, picture } from './courses.js';
 import { LOOK } from './look.js';
 import { unpack } from './land.js';
 import { study, faces, LEVEL } from './study.js';
@@ -494,7 +494,7 @@ export class Plan {
       this.lines.findIndex(l => l.id === was),
     );
     $('p_name').textContent = c.title;
-    $('p_pic').style.backgroundImage = `url(assets/start_${c.name}.webp)`;
+    $('p_pic').style.backgroundImage = `url(assets/${picture(c.name)})`;
     $('p_go').hidden = false;
     $('p_note').textContent = '';
     $('p_tags').replaceChildren();

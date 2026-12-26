@@ -196,7 +196,7 @@ const tidy = ({ v, i }, { lo, hi }) => {
 };
 // the finer nets: for every arch the finest and one between. everything else that is being fetched goes first
 export const unpack = async (place, boxes) => {
-  const r = await fetch(new URL(`../assets/${place}/arch.bin`, import.meta.url), { priority: 'low' });
+  const r = await fetch(new URL(`../assets/${place}/arch.bin`, import.meta.url), { priority: 'low', cache: 'no-cache' });
   if (!r.ok) throw new Error(`arch.bin: ${r.status}`);
   const b = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),
     [H, q] = heads(b, 0);

@@ -3,7 +3,7 @@
 const load = async (url, f) => {
   for (let t = 1; ; t++)
     try {
-      const r = await fetch(url);
+      const r = await fetch(url, { cache: 'no-cache' });
       if (!r.ok) throw new Error(`${r.status} ${url}`);
       return await f(r);
     } catch (e) {
