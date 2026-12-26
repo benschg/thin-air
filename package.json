@@ -1,1 +1,15 @@
-{"name":"thin-air","version":"1.0.0","private":true,"type":"module","description":"A wingsuit game in the browser: nine lines down real and made-up mountains, on a screen or in a VR headset. No libraries.","scripts":{"start":"node serve.mjs","lan":"node serve.mjs --lan","debug":"node serve.mjs --lan --debug","bake":"node build/pilot.mjs && node build/terrain.mjs","deploy":"vercel deploy --prod"}}
+{
+  "name": "thin-air",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A wingsuit game in the browser: 23 lines down nine real and made-up mountains, on a screen or in a VR headset. No libraries.",
+  "scripts": {
+    "start": "node serve.mjs",
+    "lan": "node serve.mjs --lan",
+    "debug": "node serve.mjs --lan --debug",
+    "bake": "node build/pilot.mjs && node build/terrain.mjs",
+    "deploy": "vercel deploy --prod",
+    "format": "npx prettier@3 --write \"src/*.js\" \"build/*.mjs\" serve.mjs index.html style.css"
+  }
+}

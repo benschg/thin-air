@@ -6,3 +6,4 @@ node_modules
 *.log
 .gitattributes
 __pycache__
+.prettierrc.json

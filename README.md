@@ -123,33 +123,49 @@ The orange band in the air is the line, down to the cross. It bends towards you 
 
 Plain JavaScript modules and shaders. No libraries, no build step.
 
+The game itself:
+
 | File | What it does |
 |---|---|
+| `index.html`, `style.css` | The page |
 | `src/main.js` | Loading, input, the loop, the display |
 | `src/start.js`, `src/result.js` | Start screen, and how a flight went |
 | `src/plan.js`, `src/study.js` | The choice of a line: the mountain as a model, the profile, what is known about each line |
+| `src/courses.js`, `src/look.js` | The places and their lines, their sun, air and ground |
 | `src/records.js` | Best times, points and medals |
+| `src/suits.js`, `src/wardrobe.js`, `src/suitpage.js` | The table of suits with their goals; the page to choose one, on the screen and in the headset |
 | `src/game.js` | One flight: contact, crash, parachute, rival, camera |
-| `src/score.js`, `src/spot.js` | What gives and what costs points; the landing places |
-| `src/way.js` | The flight path in the air |
 | `src/flight.js` | Flight model and autopilot, shared with the tools |
+| `src/score.js`, `src/spot.js`, `src/way.js` | What gives and what costs points; the landing places; the flight path in the air |
+| `src/ragdoll.js` | The pilot after a crash: stiff parts that hang together at the joints |
+| `src/canopy.js`, `src/chute.js` | The parachute: how it opens and flies, with its numbers; how it is drawn |
+| `src/landing.js`, `src/rig.js`, `src/landcam.js` | From the pull to the last step: which way somebody lands, where hands and feet go, and the camera |
+| `src/cloth.js`, `src/laid.js` | The parachute as a cloth on the ground, and the grass it presses flat |
+| `src/vr.js`, `src/arms.js` | The flight in the headset, and how the arms steer |
+| `src/sound.js` | Synthesized sound |
+
+The world and its picture:
+
+| File | What it does |
+|---|---|
 | `src/land.js`, `src/landwork.js` | Heights, distance to the ground, mountain shadows; which squares of ground to draw how finely |
 | `src/outside.js`, `src/outwork.js` | The finer country around a place: fetched and prepared in the background |
-| `src/courses.js`, `src/look.js` | The places, their sun, air and ground |
+| `src/wind.js`, `src/streaks.js` | The moving air, worked out from sun, shade and slopes; the lines that make it visible |
 | `src/gpu.js`, `src/wgsl.js` | Picture on the screen (WebGPU) |
-| `src/vr.js`, `src/arms.js` | The flight in the headset, and how the arms steer |
-| `src/relief.js` | The small model of the mountain in the headset |
-| `src/tell.js` | Flight recorder for finding faults: `npm run debug` starts the network server and writes what the headset reports to `vr.log` |
-| `src/gl.js`, `src/glsl.js`, `src/air.js`, `src/meter.js` | Picture in the headset (WebGL 2, because headset browsers do not offer WebGPU inside VR), its sky and its exposure |
+| `src/gl.js`, `src/glsl.js` | Picture in the headset (WebGL 2, because headset browsers do not offer WebGPU inside VR) |
+| `src/rich.js` | The finer ground, woods and clouds for a headset that is driven by a PC |
+| `src/air.js`, `src/meter.js` | Sky and exposure for the headset |
+| `src/water.js` | Lakes and the sea |
 | `src/trees.js`, `src/things.js`, `src/works.js` | Trees, stones, arches, houses, telescopes, helicopter |
 | `src/pilot.js`, `src/suit.js`, `src/pose.js` | The pilot: steps of detail, cloth and gear (one source for both kinds of picture), poses |
-| `src/suits.js`, `src/wardrobe.js`, `src/suitpage.js` | The table of suits with their goals; the page to choose one, on the screen and in the headset |
-| `src/canopy.js`, `src/chute.js` | The parachute: how it opens and flies, with its numbers; how it is drawn |
-| `src/landing.js`, `src/rig.js` | From the pull to the last step: which way somebody lands, and where hands and feet go |
-| `src/cloth.js`, `src/laid.js` | The parachute as a cloth on the ground, and the grass it presses flat |
-| `src/landcam.js` | The camera from the pull to the end sign |
-| `src/puffs.js`, `src/sound.js` | Smoke, synthesized sound |
-| `src/math.js`, `src/noise.js` | Small helpers |
+| `src/puffs.js`, `src/banks.js` | Smoke, dust and spray; banks of cloud along the slopes |
+| `src/relief.js` | The small model of the mountain in the headset |
+
+Helpers: `src/math.js`, `src/noise.js`, `src/dom.js`, `src/program.js`, and `src/tell.js`, a flight recorder for finding faults: `npm run debug` starts the network server and writes what the headset reports to `vr.log`. `serve.mjs` is the server, `build/cert.mjs` makes its certificate.
+
+`npm run format` puts the code in order with [Prettier](https://prettier.io). It leaves the shaders alone: they are text inside the modules.
+
+**Going online.** Every push to `main` is put online by Vercel. There is nothing to build; the build command only checks that the maps and pictures really came from Git LFS, and stops if they did not. Every deployment fetches all of them, about 370 MB, and the free LFS quota is 10 GB a month: better one push with several changes than many small ones.
 
 **Fine ground.** On a computer with a good graphics card the four Swiss places come with one height per metre and a photo at 0.75 m, 30 MB more to load each. Phones and a headset on its own use the lighter files (3 m and 1.5 m). The net of triangles gets denser or coarser with the time the graphics card needs. `?fine=0` in the address switches the fine ground off.
 
@@ -191,12 +207,14 @@ node build/line.mjs eiger_west work 5         # look for a line from cliff 5: wr
 
 Copy that file to `build/lines/eiger_west.json` and run `node build/place.mjs eiger work`. It cuts the ledges of all lines, keeps the trees out of their way and flies each of them as a test.
 
-Mauna Kea uses `node build/aim.mjs` instead of `line.mjs`: the volcano is flatter than a wingsuit glides, so the flight starts in the air and is aimed at the gap between the telescopes. `build/pilot.mjs` makes the pilot and the suit, also the lighter one for headsets (needs `npm install meshoptimizer`). `s2.py`, `ringlib.py`, `ledge.mjs` and `store.mjs` are parts the others use. `python build/ringlib.py "assets/*"` tells the game about ring files that were copied in by hand.
+Where the way is too narrow for `line.mjs` (a gorge, a gate in a wall), draw a guide by hand in `build/way.mjs` and let it fly along that: `node build/way.mjs` says how.
+
+Mauna Kea uses `node build/aim.mjs` instead of `line.mjs`: the volcano is flatter than a wingsuit glides, so the flight starts in the air and is aimed at the gap between the telescopes. `build/pilot.mjs` makes the pilot and the suit, also the lighter one for headsets (needs `npm install meshoptimizer`). `s2.py`, `ringlib.py`, `ledge.mjs`, `fly.mjs` and `store.mjs` are parts the others use. `python build/ringlib.py "assets/*"` tells the game about ring files that were copied in by hand.
 
 ## Credits
 
 - Inspired by Low Sun, a downhill longboard game by brandongalang. No code or pictures of it are used here.
-- Ground and rock textures from [Poly Haven](https://polyhaven.com), CC0.
+- Textures from [Poly Haven](https://polyhaven.com), CC0, by Rob Tuytel (aerial grass, ground and rock, dirt, forest ground, stones, snow, bark, roof slates), Amal Kumar (marble cliffs, sparse grass), Charlotte Baglioni (leafy and withered grass), Dario Barresi, James Ray Cock, Jenelle van Heerden and Rico Cilliers (rock faces), Dimitrios Savva and Rico Cilliers (planks).
 - Swiss heights, aerial photos and maps (among them swissALTI3D, swissALTIRegio, swissSURFACE3D Raster and SWISSIMAGE): Source: [Federal Office of Topography swisstopo](https://www.swisstopo.admin.ch/en/free-geodata-ogd).
 - Which woods bear leaves and which needles: Waldmischungsgrad of the Swiss National Forest Inventory (Landesforstinventar LFI), Source: Federal Office for the Environment FOEN (BAFU) and Swiss Federal Research Institute WSL, from [opendata.swiss](https://opendata.swiss).
 - Everest heights: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Colours: contains modified Copernicus Sentinel data 2024.

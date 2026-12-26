@@ -1,9 +1,128 @@
 // How each place looks. kind: which ground the shaders lay on it (0 alpine, 1 desert, 2 coast, 3 a real place with its photo)
-// snow: where it starts, m. fog: density, height it thins out over, level it lies at, haze in the clear air. ev: exposure (evx: in the headset, where it is another). deck: height of a sea of clouds. autumn: how many of the conifers have turned gold
-// rock: colour of the bare walls, and how clearly they lie in beds (0 to 1). grass: up to where it grows on their ledges, m. sky: height at which the clouds begin, m, and how much of the sky they cover. around: height of the mountains beyond the edge of the map, m. banks: banks of cloud along the slopes: height, thickness, how many
-export const LOOK={ridge:{kind:0,snow:2080,tint:[1,.985,.97],fog:[.15,110,850,1.1],ev:1,autumn:.30,rock:[.33,.33,.325,.55],grass:2150,around:2300,banks:[1700,190,4],sky:[4300,.42]},rift:{kind:1,snow:1e4,tint:[.92,.70,.52],fog:[.10,150,420,2.1],ev:1.02,sky:[3900,.30]},fjord:{kind:2,snow:1330,tint:[.84,.90,1.0],fog:[.42,95,20,1.5],ev:1,rock:[.20,.20,.205,.45],grass:900,banks:[430,150,5],sky:[3300,.55]},
-  churfirsten:{kind:3,snow:1e4,tint:[.96,.97,1],fog:[.14,150,430,1.3],ev:1,rock:[.45,.435,.40,1],grass:2450,around:2000,banks:[1210,190,6],sky:[3700,.36]},eiger:{kind:3,snow:1e4,tint:[.94,.96,1],fog:[.12,170,960,1.1],ev:1.02,rock:[.35,.34,.32,.85],grass:2600,around:2900,banks:[1850,200,5],sky:[4900,.34]},lauterbrunnen:{kind:3,snow:1e4,tint:[.96,.97,1],fog:[.15,210,810,1.4],ev:1,rock:[.40,.385,.35,.85],grass:2500,around:2700,banks:[1560,180,5],sky:[4200,.42]},matterhorn:{kind:3,snow:1e4,tint:[1,.96,.90],fog:[.08,160,1950,.9],ev:1,autumn:.72,rock:[.31,.275,.235,.35],grass:2800,around:3300,sky:[5900,.28]},
-  everest:{kind:3,snow:1e4,tint:[.97,.98,1],fog:[.05,260,5250,.45],ev:2,evx:.96,rock:[.30,.28,.255,.6],around:6300,sky:[9300,.25]},maunakea:{kind:3,snow:1e4,tint:[1,.86,.74],fog:[.35,160,2300,.7],deck:2150,ev:1,rock:[.16,.115,.095,.1],sky:[7800,.10]}};
-// pictures of the ground, all in one stack: 0 cliff, 1 loose ground, 2 grass, 3 stones close by, 4 rock close by, 5 snow, 6 grass close by, 7 bark, 8 planks, 9 shingles, 10 cliff in blocks, 11 cliff in thick beds, 12 cliff cut by upright grooves, 13 lush grass, 14 withered grass, 15 thin grass and moss. a normal picture from 10 on holds in its blue how far things stand out
-const near=['rocks_ground_01','rock_face_03','snow_02','forrest_ground_01','bark_brown_02','weathered_brown_planks','roof_slates_02'],walls=['marble_cliff_06','marble_cliff_03','marble_cliff_01'],turf=['leafy_grass','withered_grass','sparse_grass'],alp=['marble_cliff_05','aerial_ground_rock','aerial_grass_rock',...near,...walls,...turf];
-export const LAYERS={ridge:alp,rift:['cliff_side','aerial_ground_rock','dirt_aerial_03',...near],fjord:['marble_cliff_05','aerial_ground_rock','aerial_rocks_04',...near,...walls,...turf],churfirsten:alp,eiger:alp,lauterbrunnen:alp,matterhorn:alp,everest:alp,maunakea:['cliff_side','aerial_ground_rock','aerial_grass_rock',...near,...walls,...turf]};
+// snow: where it starts, m. fog: density, height it thins out over, level it lies at, haze in the clear air. ev: exposure (evx:
+// in the headset, where it is another). deck: height of a sea of clouds. autumn: how many of the conifers have turned gold
+// rock: colour of the bare walls, and how clearly they lie in beds (0 to 1). grass: up to where it grows on their ledges, m. sky:
+// height at which the clouds begin, m, and how much of the sky they cover. around: height of the mountains beyond the edge of the
+// map, m. banks: banks of cloud along the slopes: height, thickness, how many
+export const LOOK = {
+  ridge: {
+    kind: 0,
+    snow: 2080,
+    tint: [1, 0.985, 0.97],
+    fog: [0.15, 110, 850, 1.1],
+    ev: 1,
+    autumn: 0.3,
+    rock: [0.33, 0.33, 0.325, 0.55],
+    grass: 2150,
+    around: 2300,
+    banks: [1700, 190, 4],
+    sky: [4300, 0.42],
+  },
+  rift: { kind: 1, snow: 1e4, tint: [0.92, 0.7, 0.52], fog: [0.1, 150, 420, 2.1], ev: 1.02, sky: [3900, 0.3] },
+  fjord: {
+    kind: 2,
+    snow: 1330,
+    tint: [0.84, 0.9, 1.0],
+    fog: [0.42, 95, 20, 1.5],
+    ev: 1,
+    rock: [0.2, 0.2, 0.205, 0.45],
+    grass: 900,
+    banks: [430, 150, 5],
+    sky: [3300, 0.55],
+  },
+  churfirsten: {
+    kind: 3,
+    snow: 1e4,
+    tint: [0.96, 0.97, 1],
+    fog: [0.14, 150, 430, 1.3],
+    ev: 1,
+    rock: [0.45, 0.435, 0.4, 1],
+    grass: 2450,
+    around: 2000,
+    banks: [1210, 190, 6],
+    sky: [3700, 0.36],
+  },
+  eiger: {
+    kind: 3,
+    snow: 1e4,
+    tint: [0.94, 0.96, 1],
+    fog: [0.12, 170, 960, 1.1],
+    ev: 1.02,
+    rock: [0.35, 0.34, 0.32, 0.85],
+    grass: 2600,
+    around: 2900,
+    banks: [1850, 200, 5],
+    sky: [4900, 0.34],
+  },
+  lauterbrunnen: {
+    kind: 3,
+    snow: 1e4,
+    tint: [0.96, 0.97, 1],
+    fog: [0.15, 210, 810, 1.4],
+    ev: 1,
+    rock: [0.4, 0.385, 0.35, 0.85],
+    grass: 2500,
+    around: 2700,
+    banks: [1560, 180, 5],
+    sky: [4200, 0.42],
+  },
+  matterhorn: {
+    kind: 3,
+    snow: 1e4,
+    tint: [1, 0.96, 0.9],
+    fog: [0.08, 160, 1950, 0.9],
+    ev: 1,
+    autumn: 0.72,
+    rock: [0.31, 0.275, 0.235, 0.35],
+    grass: 2800,
+    around: 3300,
+    sky: [5900, 0.28],
+  },
+  everest: {
+    kind: 3,
+    snow: 1e4,
+    tint: [0.97, 0.98, 1],
+    fog: [0.05, 260, 5250, 0.45],
+    ev: 2,
+    evx: 0.96,
+    rock: [0.3, 0.28, 0.255, 0.6],
+    around: 6300,
+    sky: [9300, 0.25],
+  },
+  maunakea: {
+    kind: 3,
+    snow: 1e4,
+    tint: [1, 0.86, 0.74],
+    fog: [0.35, 160, 2300, 0.7],
+    deck: 2150,
+    ev: 1,
+    rock: [0.16, 0.115, 0.095, 0.1],
+    sky: [7800, 0.1],
+  },
+};
+// pictures of the ground, all in one stack: 0 cliff, 1 loose ground, 2 grass, 3 stones close by, 4 rock close by, 5 snow, 6 grass
+// close by, 7 bark, 8 planks, 9 shingles, 10 cliff in blocks, 11 cliff in thick beds, 12 cliff cut by upright grooves, 13 lush
+// grass, 14 withered grass, 15 thin grass and moss. a normal picture from 10 on holds in its blue how far things stand out
+const near = [
+    'rocks_ground_01',
+    'rock_face_03',
+    'snow_02',
+    'forrest_ground_01',
+    'bark_brown_02',
+    'weathered_brown_planks',
+    'roof_slates_02',
+  ],
+  walls = ['marble_cliff_06', 'marble_cliff_03', 'marble_cliff_01'],
+  turf = ['leafy_grass', 'withered_grass', 'sparse_grass'],
+  alp = ['marble_cliff_05', 'aerial_ground_rock', 'aerial_grass_rock', ...near, ...walls, ...turf];
+export const LAYERS = {
+  ridge: alp,
+  rift: ['cliff_side', 'aerial_ground_rock', 'dirt_aerial_03', ...near],
+  fjord: ['marble_cliff_05', 'aerial_ground_rock', 'aerial_rocks_04', ...near, ...walls, ...turf],
+  churfirsten: alp,
+  eiger: alp,
+  lauterbrunnen: alp,
+  matterhorn: alp,
+  everest: alp,
+  maunakea: ['cliff_side', 'aerial_ground_rock', 'aerial_grass_rock', ...near, ...walls, ...turf],
+};
